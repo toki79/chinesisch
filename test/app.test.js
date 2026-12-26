@@ -338,6 +338,7 @@ test('Korrektur im Gespräch: nur bei echten Änderungen', async () => {
   };
   assert.deepEqual(await check({ fehler: true, korrektur: '我喜欢吃牛肉和猪肉。', erklaerung: 'So.' }), { correction: '我喜欢吃牛肉和猪肉。', explanation: 'So.' });
   assert.equal((await check({ fehler: true, korrektur: '是牛肉和猪肉。', erklaerung: 'Punkt.' })).correction, '');
+  assert.equal((await check({ fehler: true, korrektur: '我想吃面。', erklaerung: 'Ganz anderer Satz.' })).correction, '');
   assert.equal((await check({ fehler: false, korrektur: '牛肉', erklaerung: '' })).correction, '');
   assert.equal((await post('correct', { question: 'x', text: ' ' })).status, 400);
 });
