@@ -1,0 +1,125 @@
+import { DatabaseSync } from 'node:sqlite';
+import { chmodSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SATZZEICHEN } from './text.js';
+
+const datei = (name) => fileURLToPath(new URL(`../data/${name}`, import.meta.url));
+
+// Inhalte (words, sentences) nutzen alle gemeinsam.
+// Alles Persönliche hängt an user_id, damit später mehrere Personen lernen können.
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  provider TEXT NOT NULL DEFAULT 'ohne'
+);
+CREATE TABLE IF NOT EXISTS provider_settings (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  base_url TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  api_key TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (user_id, provider)
+);
+CREATE TABLE IF NOT EXISTS words (
+  id INTEGER PRIMARY KEY,
+  hanzi TEXT NOT NULL UNIQUE,
+  pinyin TEXT NOT NULL,
+  german TEXT NOT NULL,
+  level INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sentences (
+  id INTEGER PRIMARY KEY,
+  tokens TEXT NOT NULL,                 -- JSON: Wörter und Satzzeichen
+  hanzi TEXT NOT NULL,
+  german TEXT NOT NULL,                 -- JSON: gültige deutsche Lösungen
+  alternatives TEXT NOT NULL DEFAULT '[]', -- JSON: weitere chinesische Lösungen
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE -- NULL: für alle
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sentences_unique ON sentences (hanzi, ifnull(user_id, 0));
+CREATE TABLE IF NOT EXISTS user_words (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  word_id INTEGER NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('lernen', 'bekannt')),
+  correct INTEGER NOT NULL DEFAULT 0,
+  wrong INTEGER NOT NULL DEFAULT 0,
+  streak INTEGER NOT NULL DEFAULT 0,
+  last_seen TEXT,
+  PRIMARY KEY (user_id, word_id)
+);
+CREATE TABLE IF NOT EXISTS attempts (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sentence_id INTEGER NOT NULL REFERENCES sentences(id) ON DELETE CASCADE,
+  direction TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  verdict TEXT NOT NULL,
+  judged_by TEXT NOT NULL,
+  feedback TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS attempts_user ON attempts (user_id, id);
+`;
+
+export function openDb(path) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path);
+  // Die Datei enthält Zugangsschlüssel, also nur für den eigenen Benutzer lesbar.
+  if (path !== ':memory:') chmodSync(path, 0o600);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  db.exec(SCHEMA);
+  transaction(db, () => {
+    db.exec("INSERT OR IGNORE INTO users (id, name) VALUES (1, 'Ich')");
+    loadWords(db);
+    loadSentences(db);
+  });
+  return db;
+}
+
+export function transaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function loadWords(db) {
+  const insert = db.prepare(`INSERT INTO words (hanzi, pinyin, german, level) VALUES (?, ?, ?, 1)
+    ON CONFLICT (hanzi) DO UPDATE SET pinyin = excluded.pinyin, german = excluded.german`);
+  const lines = readFileSync(datei('hsk1.tsv'), 'utf8').trim().split('\n').slice(1);
+  for (const line of lines) insert.run(...line.split('\t'));
+}
+
+export function parseSentences(text) {
+  const split = (part) => (part ?? '').split(' / ').map((s) => s.trim()).filter(Boolean);
+  return text.split('\n').filter((l) => l.trim() && !l.startsWith('#')).map((line) => {
+    const [zh, de, alt] = line.split('|');
+    const tokens = zh.trim().split(/\s+/);
+    return {
+      tokens,
+      hanzi: tokens.join(''),
+      german: split(de),
+      alternatives: split(alt).map((s) => s.replace(/\s+/g, '')),
+    };
+  });
+}
+
+function loadSentences(db) {
+  const find = db.prepare('SELECT id FROM sentences WHERE hanzi = ? AND user_id IS NULL');
+  const insert = db.prepare('INSERT INTO sentences (tokens, german, alternatives, hanzi) VALUES (?, ?, ?, ?)');
+  const update = db.prepare('UPDATE sentences SET tokens = ?, german = ?, alternatives = ? WHERE id = ?');
+  for (const s of parseSentences(readFileSync(datei('saetze-hsk1.txt'), 'utf8'))) {
+    const values = [JSON.stringify(s.tokens), JSON.stringify(s.german), JSON.stringify(s.alternatives)];
+    const row = find.get(s.hanzi);
+    if (row) update.run(...values, row.id);
+    else insert.run(...values, s.hanzi);
+  }
+}
+
+export const isWord = (token) => !SATZZEICHEN.test(token);

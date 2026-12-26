@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chinesisch-Trainer</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="Bereiche">
+      <a href="#ueben">Üben</a>
+      <a href="#woerter">Wortschatz</a>
+      <a href="#einstellungen">Einstellungen</a>
+    </nav>
+    <p id="stats"></p>
+  </header>
+  <main>
+    <section id="ueben" aria-label="Üben">
+      <div class="bar">
+        <div class="switch" role="group" aria-label="Richtung">
+          <button type="button" data-direction="zh-de">Chinesisch → Deutsch</button>
+          <button type="button" data-direction="de-zh">Deutsch → Chinesisch</button>
+        </div>
+        <label class="check"><input type="checkbox" id="show-pinyin"> Pinyin zeigen</label>
+      </div>
+      <article class="card" id="task" aria-live="polite"></article>
+      <form id="answer-form">
+        <label for="answer" id="answer-label"></label>
+        <textarea id="answer" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div class="actions">
+          <button class="primary" id="check">Prüfen</button>
+          <button type="button" id="reveal">Weiß ich nicht</button>
+        </div>
+      </form>
+      <article class="card result" id="result" aria-live="polite" hidden></article>
+    </section>
+
+    <section id="woerter" aria-label="Wortschatz" hidden>
+      <h1>Wortschatz HSK 1</h1>
+      <p class="muted">Dreimal hintereinander richtig macht ein Wort „bekannt“. Du kannst den Stand auch selbst ändern.</p>
+      <div class="bar">
+        <input type="search" id="search" placeholder="Zeichen, Pinyin oder Deutsch" aria-label="Wörter suchen">
+        <select id="filter" aria-label="Nach Stand filtern">
+          <option value="">Alle</option>
+          <option value="neu">Neu</option>
+          <option value="lernen">Lerne ich</option>
+          <option value="bekannt">Bekannt</option>
+        </select>
+      </div>
+      <p id="word-count" class="muted" aria-live="polite"></p>
+      <ul id="words"></ul>
+    </section>
+
+    <section id="einstellungen" aria-label="Einstellungen" hidden>
+      <h1>KI-Anbieter</h1>
+      <p class="muted">Die KI bewertet Übersetzungen, die von der Musterlösung abweichen, und erfindet neue Sätze. Bei einem Cloud-Anbieter gehen dafür deine Antworten dorthin.</p>
+      <form id="settings-form" class="card">
+        <label>Anbieter <select id="provider"></select></label>
+        <label id="url-row">Adresse <input id="base-url" type="url" autocomplete="off"></label>
+        <label id="key-row">Zugangsschlüssel <input id="api-key" type="password" autocomplete="off"></label>
+        <label class="check" id="remove-key-row"><input id="remove-key" type="checkbox"> Gespeicherten Schlüssel löschen</label>
+        <label id="model-row">Modell <input id="model" list="models" autocomplete="off"><datalist id="models"></datalist></label>
+        <div class="actions">
+          <button class="primary">Speichern</button>
+          <button type="button" id="load-models">Speichern und Modelle laden</button>
+        </div>
+        <p id="settings-message" role="status"></p>
+      </form>
+      <div class="card" id="invent-box">
+        <h2>Neue Sätze</h2>
+        <p class="muted">Die KI schreibt Sätze mit deinen Wörtern. Prüfe sie kritisch, denn KI-Sätze können Fehler enthalten.</p>
+        <button type="button" id="invent">Neue Sätze erzeugen</button>
+        <p id="invent-message" role="status"></p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

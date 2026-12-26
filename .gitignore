@@ -1,0 +1,6 @@
+node_modules/
+# Lerndaten und Zugangsschlüssel bleiben auf dem eigenen Rechner
+/lokal/
+*.sqlite*
+.env*
+.DS_Store
