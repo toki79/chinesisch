@@ -12,13 +12,13 @@ export const ANBIETER = {
 
 export class KiFehler extends Error {}
 
-async function http(url, { method = 'GET', headers = {}, body } = {}) {
+async function http(url, { method = 'GET', headers = {}, body, form } = {}) {
   let response;
   try {
     response = await fetch(url, {
       method,
       headers: { ...(body && { 'content-type': 'application/json' }), ...headers },
-      body: body && JSON.stringify(body),
+      body: form ?? (body && JSON.stringify(body)),
       signal: AbortSignal.timeout(ZEITLIMIT),
     });
   } catch (error) {
@@ -139,6 +139,16 @@ export async function askJson(settings, { system, prompt, schema }) {
   }
 }
 
+// Spracherkennung über einen OpenAI-kompatiblen Dienst, zum Beispiel Ollama oder whisper.cpp
+export async function transcribe(settings, audio) {
+  const form = new FormData();
+  form.set('file', new Blob([audio], { type: 'audio/wav' }), 'aufnahme.wav');
+  form.set('model', settings.model);
+  form.set('language', 'zh');
+  const data = await http(`${basis(settings)}/audio/transcriptions`, { method: 'POST', headers: bearer(settings), form });
+  return String(data.text ?? '').trim();
+}
+
 export async function listModels(settings) {
   switch (settings.provider) {
     case 'ollama':
@@ -156,7 +166,7 @@ export async function listModels(settings) {
   }
 }
 
-const objekt = (properties) => ({
+export const objekt = (properties) => ({
   type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
 });
 

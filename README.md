@@ -23,6 +23,8 @@ npm start
 - Auf Anhieb gewusste Wörter gelten gleich als bekannt. Andere kommen nach 1, 3, 7, 16, 35 und 90 Tagen wieder, falsche nach zehn Minuten
 - Wer die Bedeutung eines Wortes nachschlägt, bekommt es ebenfalls bald wieder
 - Neue Wörter kommen in deinem Tempo: immer weiter, solange du die Wörter kannst. Sind zehn noch unsicher, übt die App erst diese
+- Sätze und Wörter anhören, nachsprechen und Antworten einsprechen
+- Mit der KI kleine Gespräche auf Chinesisch führen, mit Pinyin, Übersetzung und Korrektur
 - Eine KI bewertet Antworten, die von der Musterlösung abweichen, und erfindet auf Wunsch neue Sätze. Liegt sie daneben, änderst du das Urteil
 
 Ohne KI vergleichst du solche Antworten selbst mit der Musterlösung.
@@ -40,6 +42,15 @@ Unter „Einstellungen“ stehen zur Wahl:
 Kleine lokale Modelle bewerten manchmal falsch. Bei einem Cloud-Anbieter werden deine Antworten zur Bewertung dorthin geschickt.
 
 Ollama kann auch auf einem anderen Rechner im Heimnetz laufen. Starte es dort mit `OLLAMA_HOST=0.0.0.0` und trage in der App `http://<IP-Adresse>:11434` ein. Ollama fragt nach keinem Passwort, gib den Port also nicht ins Internet frei.
+
+## Hören und Sprechen
+
+Zum Vorlesen nutzt die App die chinesischen Stimmen deines Betriebssystems. Für die Spracherkennung gibt es zwei Wege:
+
+- **Im Browser** (voreingestellt): Chrome oder Safari. In Safari muss in den Systemeinstellungen Siri oder Diktieren eingeschaltet sein. Je nach Browser geht die Aufnahme zur Erkennung ins Internet. Die Einstellungen zeigen, ob die Erkennung auf deinem Rechner läuft.
+- **Eigener Dienst**: jede OpenAI-kompatible Schnittstelle für Transkription, zum Beispiel Ollama mit `gemma4:e2b`.
+
+Das Nachsprechen prüft, ob deine Silben verstanden werden. Töne prüft die App noch nicht.
 
 ## Aktualisieren
 

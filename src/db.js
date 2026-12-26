@@ -73,6 +73,8 @@ const MIGRATIONS = [
    UPDATE user_words SET box = 3, due_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+7 days') WHERE status = 'bekannt';`,
   // 2: Das Tempo richtet sich nach den Antworten statt nach einem festen Tagesziel
   'ALTER TABLE users DROP COLUMN new_per_day',
+  // 3: Spracherkennung im Browser oder über einen eigenen Dienst
+  "ALTER TABLE users ADD COLUMN speech TEXT NOT NULL DEFAULT 'browser'",
 ];
 
 function migrate(db) {

@@ -5,9 +5,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openDb } from './db.js';
 import * as ki from './ki.js';
 import * as lernen from './lernen.js';
+import * as sprechen from './sprechen.js';
 
 const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
-const DATEIEN = new Set(['/index.html', '/app.js', '/style.css', '/icon.svg']);
+const DATEIEN = new Set(['/index.html', '/app.js', '/sprache.js', '/gespraech.js', '/style.css', '/icon.svg']);
 const LOKAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 class Eingabefehler extends Error {
@@ -21,31 +22,19 @@ const pruefe = (ok, message, status) => {
   if (!ok) throw new Eingabefehler(message, status);
 };
 
-function loadSettings(db, userId, provider) {
-  const active = provider ?? db.prepare('SELECT provider FROM users WHERE id = ?').get(userId).provider;
-  const row = db.prepare('SELECT * FROM provider_settings WHERE user_id = ? AND provider = ?').get(userId, active);
+const SPRACHDIENST = { baseUrl: 'http://localhost:11434/v1', model: 'gemma4:e2b' };
+
+function loadRow(db, userId, provider, defaults) {
+  const row = db.prepare('SELECT * FROM provider_settings WHERE user_id = ? AND provider = ?').get(userId, provider);
   return {
-    provider: active,
-    baseUrl: row?.base_url || ki.ANBIETER[active].baseUrl || '',
-    model: row?.model || ki.ANBIETER[active].model || '',
+    provider,
+    baseUrl: row?.base_url || defaults.baseUrl || '',
+    model: row?.model || defaults.model || '',
     apiKey: row?.api_key || '',
   };
 }
 
-function publicSettings(db, userId) {
-  return {
-    active: loadSettings(db, userId).provider,
-    // Schlüssel verlassen den Server nie, die Seite erfährt nur, ob einer da ist.
-    providers: Object.entries(ki.ANBIETER).map(([id, info]) => {
-      const { apiKey, ...rest } = loadSettings(db, userId, id);
-      return { id, label: info.label, needsKey: !!info.needsKey, hasUrl: 'baseUrl' in info, hasKey: !!apiKey, ...rest };
-    }),
-  };
-}
-
-function saveSettings(db, userId, input) {
-  pruefe(Object.hasOwn(ki.ANBIETER, input.provider), 'Unbekannter Anbieter.');
-  const old = loadSettings(db, userId, input.provider);
+function saveRow(db, userId, old, input) {
   const baseUrl = String(input.baseUrl ?? old.baseUrl).trim();
   if (baseUrl) {
     pruefe(URL.canParse(baseUrl) && /^https?:$/.test(new URL(baseUrl).protocol), 'Die Adresse muss mit http:// oder https:// beginnen.');
@@ -56,8 +45,39 @@ function saveSettings(db, userId, input) {
   db.prepare(`INSERT INTO provider_settings (user_id, provider, base_url, model, api_key) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (user_id, provider) DO UPDATE SET
       base_url = excluded.base_url, model = excluded.model, api_key = excluded.api_key`)
-    .run(userId, input.provider, baseUrl, String(input.model ?? old.model).trim(), apiKey);
+    .run(userId, old.provider, baseUrl, String(input.model ?? old.model).trim(), apiKey);
+}
+
+function loadSettings(db, userId, provider) {
+  const active = provider ?? db.prepare('SELECT provider FROM users WHERE id = ?').get(userId).provider;
+  return loadRow(db, userId, active, ki.ANBIETER[active]);
+}
+
+const speechRow = (db, userId) => loadRow(db, userId, 'sprachdienst', SPRACHDIENST);
+
+function publicSettings(db, userId) {
+  // Schlüssel verlassen den Server nie, die Seite erfährt nur, ob einer da ist.
+  const hide = ({ apiKey, ...rest }) => ({ ...rest, hasKey: !!apiKey });
+  return {
+    active: loadSettings(db, userId).provider,
+    providers: Object.entries(ki.ANBIETER).map(([id, info]) => ({
+      id, label: info.label, needsKey: !!info.needsKey, hasUrl: 'baseUrl' in info, ...hide(loadSettings(db, userId, id)),
+    })),
+    speech: { mode: db.prepare('SELECT speech FROM users WHERE id = ?').get(userId).speech, ...hide(speechRow(db, userId)) },
+    topics: Object.entries(sprechen.THEMEN).map(([id, { label }]) => ({ id, label })),
+  };
+}
+
+function saveSettings(db, userId, input) {
+  pruefe(Object.hasOwn(ki.ANBIETER, input.provider), 'Unbekannter Anbieter.');
+  saveRow(db, userId, loadSettings(db, userId, input.provider), input);
   db.prepare('UPDATE users SET provider = ? WHERE id = ?').run(input.provider, userId);
+}
+
+function saveSpeech(db, userId, input) {
+  pruefe(['browser', 'dienst'].includes(input.mode), 'Unbekannte Spracherkennung.');
+  if (input.mode === 'dienst') saveRow(db, userId, speechRow(db, userId), input);
+  db.prepare('UPDATE users SET speech = ? WHERE id = ?').run(input.mode, userId);
 }
 
 const solution = (sentence, direction) => (direction === 'zh-de' ? sentence.german : [sentence.hanzi, ...sentence.alternatives]);
@@ -76,7 +96,12 @@ async function answer(db, userId, input) {
     // Im Kopf übersetzt: erst die Lösung zeigen, gewertet wird mit dem eigenen Urteil.
     result = { verdict: 'offen', revealed: true };
   } else {
-    const local = lernen.checkLocally(sentence, input.direction, text);
+    let local = lernen.checkLocally(sentence, input.direction, text);
+    // Eingesprochen: Die Erkennung kann 他 und 她 nicht unterscheiden, also zählt der Klang.
+    if (!local && input.spoken && input.direction === 'de-zh'
+      && solution(sentence, 'de-zh').some((s) => sprechen.compareSpeech(s, text).complete)) {
+      local = { verdict: 'richtig', feedback: 'Nach dem Klang verglichen. Die Töne wurden nicht geprüft.' };
+    }
     if (local) result = { ...local, judgedBy: 'vergleich' };
     else {
       const settings = loadSettings(db, userId);
@@ -113,6 +138,24 @@ async function invent(db, userId) {
     focus: names(learning).slice(0, 40), allowed: names(allowed),
   });
   return { added: lernen.addAiSentences(db, userId, items), received: items.length };
+}
+
+async function readAudio(req) {
+  pruefe(req.headers['content-type'] === 'audio/wav', 'WAV-Datei erwartet.', 415);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    chunks.push(chunk);
+    size += chunk.length;
+    pruefe(size < 2_000_000, 'Die Aufnahme ist zu lang.', 413);
+  }
+  return Buffer.concat(chunks);
+}
+
+function readChat({ topic, messages }) {
+  pruefe(Object.hasOwn(sprechen.THEMEN, topic), 'Unbekanntes Thema.');
+  pruefe(Array.isArray(messages) && messages.every((m) => ['ich', 'ki'].includes(m?.role) && typeof m.text === 'string'), 'Ungültiges Gespräch.');
+  return [topic, messages.slice(-12).map((m) => ({ role: m.role, text: m.text.slice(0, 300) }))];
 }
 
 async function readJson(req) {
@@ -165,6 +208,21 @@ export function createApp(db) {
       saveSettings(db, user, await readJson(req));
       return publicSettings(db, user);
     },
+    'POST /api/speech-settings': async (user, req) => {
+      saveSpeech(db, user, await readJson(req));
+      return publicSettings(db, user);
+    },
+    'POST /api/transcribe': async (user, req) => ({ text: await ki.transcribe(speechRow(db, user), await readAudio(req)) }),
+    'POST /api/compare': async (user, req) => {
+      const { sentenceId, spoken } = await readJson(req);
+      const sentence = lernen.sentenceWithWords(db, user, Number(sentenceId));
+      pruefe(sentence, 'Diesen Satz gibt es nicht.', 404);
+      return sprechen.compareSpeech(sentence.hanzi, String(spoken ?? '').slice(0, 300));
+    },
+    'POST /api/chat': async (user, req) => {
+      const [topic, messages] = readChat(await readJson(req));
+      return sprechen.talk(db, user, loadSettings(db, user), topic, messages);
+    },
     'POST /api/models': async (user, req) => {
       const { provider } = await readJson(req);
       pruefe(Object.hasOwn(ki.ANBIETER, provider), 'Unbekannter Anbieter.');
@@ -192,6 +250,7 @@ export function createApp(db) {
       res.writeHead(200, {
         'content-type': `${TYPEN[extname(path)]}; charset=utf-8`,
         'cache-control': 'no-cache',
+        'permissions-policy': 'microphone=(self)',
         'content-security-policy': "default-src 'self'; frame-ancestors 'none'",
       });
       res.end(content);

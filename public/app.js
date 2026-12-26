@@ -1,3 +1,6 @@
+import { quiet, installRecognition, localRecognition, micButton, onVoices, speak, voices } from './sprache.js';
+import { initChat, showChat } from './gespraech.js';
+
 const $ = (id) => document.getElementById(id);
 
 // Baut Elemente nur aus Text, damit Antworten der KI nie als HTML gelesen werden.
@@ -29,6 +32,7 @@ const store = {
 let direction = store.get('direction', 'zh-de');
 let current = null;
 let answered = false; // gewertet
+let spoken = false; // Antwort kommt unverändert aus der Spracherkennung
 let solved = false; // Lösung ist zu sehen
 let settings = null;
 let free = false; // weiterüben, obwohl nichts fällig ist
@@ -50,26 +54,68 @@ function wann(iso) {
   return date.toDateString() === new Date().toDateString() ? `${zeit.format(date)} Uhr` : tag.format(date);
 }
 
+// Knöpfe zum Anhören und, bei Übungssätzen, zum Nachsprechen
+function speechBar(sentence) {
+  const note = el('p', { className: 'hint' });
+  note.setAttribute('role', 'status');
+  const bar = el('div', { className: 'actions speech' });
+  const fail = (text) => note.replaceChildren(el('span', { className: 'error', textContent: text }));
+  for (const [label, slow] of [['Anhören', false], ['Langsam', true]]) {
+    const b = el('button', { type: 'button', textContent: label });
+    b.addEventListener('click', () => {
+      try {
+        speak(sentence.hanzi, { slow });
+      } catch (error) {
+        fail(error.message);
+      }
+    });
+    bar.append(b);
+  }
+  if (sentence.id) {
+    const b = el('button', { type: 'button', textContent: 'Nachsprechen' });
+    micButton(b, {
+      mode: () => settings.speech.mode,
+      onStart: () => note.replaceChildren('Sprich jetzt …'),
+      onError: fail,
+      onText: async (spoken) => {
+        try {
+          const { syllables, complete } = await api('compare', { sentenceId: sentence.id, spoken });
+          note.replaceChildren(
+            complete ? 'Gut verstanden! ' : 'Verstanden: ',
+            ...syllables.map((s) => el('span', { className: s.ok ? 'heard' : 'missed', title: s.pinyin, textContent: s.hanzi })),
+            complete ? '' : ` (gehört: ${spoken})`,
+            ' Die Töne werden noch nicht geprüft.',
+          );
+        } catch (error) {
+          fail(error.message);
+        }
+      },
+    });
+    bar.append(b);
+  }
+  return el('div', {}, bar, note);
+}
+
 function sentenceView(sentence, onLook) {
   const hint = el('p', { className: 'hint', textContent: 'Tippe auf ein Wort, um seine Bedeutung zu sehen.' });
   const row = el('div', { className: 'sentence', lang: 'zh-CN' });
   for (const t of sentence.tokens) {
-    if (!t.id) {
+    if (!t.pinyin) {
       row.append(el('span', { textContent: t.hanzi }));
       continue;
     }
-    const button = el('button', { type: 'button', className: `word ${t.status}` },
+    const button = el('button', { type: 'button', className: `word ${t.status ?? ''}` },
       $('show-pinyin').checked ? el('span', { className: 'py', textContent: t.pinyin }) : null,
       el('span', { className: 'zh', textContent: t.hanzi }));
     button.addEventListener('click', () => {
       row.querySelector('.active')?.classList.remove('active');
       button.classList.add('active');
-      hint.textContent = `${t.hanzi} (${t.pinyin}): ${t.german}`;
+      hint.textContent = `${t.hanzi} (${t.pinyin}): ${t.german ?? 'nicht im HSK-1-Wortschatz'}`;
       onLook?.(t.hanzi);
     });
     row.append(button);
   }
-  return el('div', {}, row, hint);
+  return el('div', {}, row, hint, speechBar(sentence));
 }
 
 function renderTask() {
@@ -87,6 +133,7 @@ function renderTask() {
   } else {
     $('task').replaceChildren(el('p', { className: 'german', textContent: current.german[0] }));
   }
+  $('dictate').hidden = direction !== 'de-zh';
   $('answer-form').hidden = !current;
   $('answer-label').textContent = direction === 'zh-de' ? 'Deine deutsche Übersetzung' : 'Deine chinesische Übersetzung (Zeichen oder Pinyin)';
   $('answer').lang = direction === 'zh-de' ? 'de' : 'zh-CN';
@@ -102,6 +149,8 @@ function showError(message) {
 }
 
 async function next() {
+  quiet();
+  spoken = false;
   try {
     const data = await api(`next?direction=${direction}${free ? '&free=1' : ''}`);
     current = data.sentence;
@@ -182,7 +231,7 @@ async function submit(extra = {}) {
   buttons.forEach((b) => { b.disabled = true; });
   $('check').textContent = 'Wird geprüft …';
   try {
-    const result = await api('answer', { sentenceId: current.id, direction, answer: $('answer').value, helpWords: [...looked], ...extra });
+    const result = await api('answer', { sentenceId: current.id, direction, answer: $('answer').value, helpWords: [...looked], spoken, ...extra });
     if (extra.selfVerdict) {
       // Die Lösung war schon zu sehen, also direkt weiter.
       await next();
@@ -206,6 +255,17 @@ async function submit(extra = {}) {
 $('answer-form').addEventListener('submit', (event) => {
   event.preventDefault();
   submit();
+});
+$('answer').addEventListener('input', () => { spoken = false; });
+micButton($('dictate'), {
+  mode: () => settings.speech.mode,
+  onInterim: (text) => { $('answer').value = text; },
+  onText: (text) => {
+    $('answer').value = text;
+    spoken = true;
+    $('answer').focus();
+  },
+  onError: showError,
 });
 $('reveal').addEventListener('click', () => submit({ answer: '' }));
 $('answer').addEventListener('keydown', (event) => {
@@ -254,8 +314,16 @@ function renderWords() {
         $('word-count').textContent = error.message;
       }
     });
+    const hear = el('button', { type: 'button', className: 'zh', lang: 'zh-CN', title: 'Anhören', textContent: w.hanzi });
+    hear.addEventListener('click', () => {
+      try {
+        speak(w.hanzi);
+      } catch (error) {
+        $('word-count').textContent = error.message;
+      }
+    });
     return el('li', { title: `${w.correct}-mal richtig, ${w.wrong}-mal falsch` },
-      el('span', { className: 'zh', lang: 'zh-CN', textContent: w.hanzi }),
+      hear,
       el('span', { className: 'py', textContent: w.pinyin }),
       el('span', { className: 'de' }, w.german, w.due ? el('span', { className: 'due', textContent: ` · Wiederholung: ${wann(w.due)}` }) : null), select);
   }));
@@ -329,6 +397,62 @@ $('load-models').addEventListener('click', async () => {
     $('load-models').disabled = false;
   }
 });
+function renderSpeech() {
+  const s = settings.speech;
+  $('speech-mode').value = s.mode;
+  $('speech-url').value = s.baseUrl;
+  $('speech-model').value = s.model;
+  $('speech-key').value = '';
+  $('speech-key').placeholder = s.hasKey ? 'Gespeichert, leer lassen zum Behalten' : '';
+  renderSpeechMode();
+}
+
+async function renderSpeechMode() {
+  const service = $('speech-mode').value === 'dienst';
+  $('speech-service').hidden = !service;
+  $('speech-browser').hidden = service;
+  if (service) return;
+  const local = await localRecognition();
+  $('speech-where').textContent = local === 'available'
+    ? 'Deine Aufnahmen werden auf diesem Rechner erkannt.'
+    : 'Der Browser schickt deine Aufnahmen je nach Hersteller zur Erkennung ins Internet, Chrome zum Beispiel an Google.';
+  $('speech-install').hidden = local !== 'downloadable';
+}
+
+$('speech-mode').addEventListener('change', renderSpeechMode);
+$('speech-install').addEventListener('click', async () => {
+  $('speech-install').disabled = true;
+  message('speech-message', 'Das Sprachpaket wird geladen …');
+  const ok = await installRecognition().catch(() => false);
+  message('speech-message', ok ? 'Installiert.' : 'Das Sprachpaket ließ sich nicht laden.', !ok);
+  $('speech-install').disabled = false;
+  renderSpeechMode();
+});
+$('voice').addEventListener('change', () => {
+  store.set('voice', $('voice').value);
+  speak('你好！');
+});
+onVoices(() => {
+  const list = voices();
+  $('voice').replaceChildren(...list.map((v) => el('option', { value: v.voiceURI, textContent: v.name })));
+  $('voice').disabled = list.length === 0;
+  $('voice-hint').hidden = list.length > 0;
+  const saved = store.get('voice', '');
+  if (list.some((v) => v.voiceURI === saved)) $('voice').value = saved;
+});
+$('speech-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    settings = await api('speech-settings', {
+      mode: $('speech-mode').value, baseUrl: $('speech-url').value, model: $('speech-model').value, apiKey: $('speech-key').value,
+    });
+    renderSpeech();
+    message('speech-message', 'Gespeichert.');
+  } catch (error) {
+    message('speech-message', error.message, true);
+  }
+});
+
 $('invent').addEventListener('click', async () => {
   $('invent').disabled = true;
   message('invent-message', 'Die KI schreibt …');
@@ -344,16 +468,21 @@ $('invent').addEventListener('click', async () => {
 
 // --- Start ---
 
+initChat({ $, el, api, sentenceView, mode: () => settings.speech.mode });
+
 async function route() {
-  const name = ['woerter', 'einstellungen'].find((n) => location.hash === `#${n}`) ?? 'ueben';
+  const name = ['sprechen', 'woerter', 'einstellungen'].find((n) => location.hash === `#${n}`) ?? 'ueben';
   for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== name;
   for (const a of document.querySelectorAll('nav a')) {
     if (a.hash === `#${name}`) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
+  quiet();
   window.scrollTo(0, 0);
   try {
-    if (name === 'woerter') {
+    if (name === 'sprechen') {
+      showChat(settings);
+    } else if (name === 'woerter') {
       words = (await api('words')).words;
       renderWords();
     } else if (name === 'ueben' && !current) {
@@ -370,6 +499,7 @@ try {
   settings = state.settings;
   showStats(state.stats);
   renderSettings();
+  renderSpeech();
 } catch (error) {
   $('stats').textContent = error.message;
 }

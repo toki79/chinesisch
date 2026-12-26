@@ -12,6 +12,7 @@
   <header>
     <nav aria-label="Bereiche">
       <a href="#ueben">Üben</a>
+      <a href="#sprechen">Sprechen</a>
       <a href="#woerter">Wortschatz</a>
       <a href="#einstellungen">Einstellungen</a>
     </nav>
@@ -32,11 +33,33 @@
         <textarea id="answer" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
         <div class="actions">
           <button class="primary" id="check">Prüfen</button>
+          <button type="button" id="dictate">Einsprechen</button>
           <button type="button" id="reveal">Lösung zeigen</button>
         </div>
         <p class="muted">Du kannst auch im Kopf übersetzen: Feld leer lassen und Enter drücken.</p>
       </form>
       <article class="card result" id="result" aria-live="polite" hidden></article>
+    </section>
+
+    <section id="sprechen" aria-label="Sprechen" hidden>
+      <h1>Gespräch mit der KI</h1>
+      <p class="muted" id="chat-off">Dafür brauchst du eine KI. Stell sie zuerst unter <a href="#einstellungen">Einstellungen</a> ein.</p>
+      <div id="chat">
+        <div class="bar">
+          <label class="inline">Thema <select id="topic"></select></label>
+          <button type="button" class="primary" id="chat-start">Gespräch beginnen</button>
+        </div>
+        <ol id="chat-log" aria-live="polite"></ol>
+        <p id="chat-message" role="status"></p>
+        <form id="chat-form" hidden>
+          <label for="chat-input">Deine Antwort (Chinesisch, Pinyin oder zur Not Deutsch)</label>
+          <textarea id="chat-input" rows="2" autocomplete="off" lang="zh-CN"></textarea>
+          <div class="actions">
+            <button type="button" id="chat-mic">Sprechen</button>
+            <button class="primary" id="chat-send">Senden</button>
+          </div>
+        </form>
+      </div>
     </section>
 
     <section id="woerter" aria-label="Wortschatz" hidden>
@@ -69,6 +92,27 @@
           <button type="button" id="load-models">Speichern und Modelle laden</button>
         </div>
         <p id="settings-message" role="status"></p>
+      </form>
+      <h1>Hören und Sprechen</h1>
+      <form id="speech-form" class="card">
+        <label>Stimme <select id="voice"></select></label>
+        <p class="muted" id="voice-hint" hidden>Es ist keine chinesische Stimme installiert. Auf dem Mac findest du sie in den Systemeinstellungen unter Bedienungshilfen, Gesprochene Inhalte, Systemstimme.</p>
+        <label>Spracherkennung <select id="speech-mode">
+          <option value="browser">Im Browser</option>
+          <option value="dienst">Eigener Dienst (OpenAI-kompatibel)</option>
+        </select></label>
+        <div id="speech-browser">
+          <p class="muted" id="speech-where"></p>
+          <button type="button" id="speech-install" hidden>Erkennung auf diesem Rechner installieren</button>
+        </div>
+        <div id="speech-service">
+          <p class="muted">Zum Beispiel Ollama mit einem Modell, das Audio versteht. Die Aufnahme geht nur an diese Adresse.</p>
+          <label>Adresse <input id="speech-url" type="url" autocomplete="off"></label>
+          <label>Modell <input id="speech-model" autocomplete="off"></label>
+          <label>Zugangsschlüssel (falls nötig) <input id="speech-key" type="password" autocomplete="off"></label>
+        </div>
+        <div class="actions"><button class="primary">Speichern</button></div>
+        <p id="speech-message" role="status"></p>
       </form>
       <div class="card" id="invent-box">
         <h2>Neue Sätze</h2>

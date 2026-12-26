@@ -2,7 +2,27 @@ export const SATZZEICHEN = /^[\p{P}\p{S}]+$/u;
 
 const ohneZeichen = (s) => s.replace(/[\p{P}\p{S}\s]/gu, '');
 
-export const normalizeChinese = (s) => ohneZeichen(s.normalize('NFKC'));
+const ZIFFERN = '零一二三四五六七八九';
+const STELLEN = ['', '十', '百', '千'];
+
+// Spracherkennungen schreiben oft „8点“ statt „八点“.
+function zahlwort(digits) {
+  const n = Number(digits);
+  if (n === 0 || digits.length > 4) return [...digits].map((d) => ZIFFERN[d]).join('');
+  let out = '';
+  let gap = false;
+  [...String(n)].forEach((d, i, all) => {
+    if (d === '0') {
+      gap = out !== '';
+      return;
+    }
+    out += (gap ? '零' : '') + ZIFFERN[d] + STELLEN[all.length - 1 - i];
+    gap = false;
+  });
+  return out.replace(/^一十/, '十');
+}
+
+export const normalizeChinese = (s) => ohneZeichen(s.normalize('NFKC')).replace(/[0-9]+/g, zahlwort);
 
 export const normalizeGerman = (s) =>
   s.normalize('NFKC').toLowerCase().replace(/ß/g, 'ss').replace(/['’`´]/g, '')

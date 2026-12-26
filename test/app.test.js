@@ -9,7 +9,8 @@ import { after, before, test } from 'node:test';
 import { isWord, openDb, parseSentences } from '../src/db.js';
 import { parseJson } from '../src/ki.js';
 import { addAiSentences, checkLocally, listWords, nextSentence, overrideAttempt, recordAttempt, sentenceWithWords, setWordStatus, stats } from '../src/lernen.js';
-import { normalizePinyin } from '../src/text.js';
+import { annotate, compareSpeech } from '../src/sprechen.js';
+import { normalizeChinese, normalizePinyin } from '../src/text.js';
 import { createApp } from '../src/server.js';
 
 const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${server.address().port}`)));
@@ -25,9 +26,11 @@ before(async () => {
   url = await listen(app);
   fake = createServer(async (req, res) => {
     let body = '';
-    for await (const c of req) body += c;
-    requests.push({ url: req.url, headers: req.headers, body: body && JSON.parse(body) });
-    const [status, data] = reply(req, body && JSON.parse(body));
+    for await (const c of req) body += c.toString('latin1');
+    const json = req.headers['content-type']?.startsWith('application/json');
+    body = json ? JSON.parse(Buffer.from(body, 'latin1').toString()) : body;
+    requests.push({ url: req.url, headers: req.headers, body });
+    const [status, data] = reply(req, body);
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
   });
   fakeUrl = await listen(fake);
@@ -281,6 +284,56 @@ test('Claude: Anfrage und Antwort über das SDK', async () => {
   } finally {
     delete process.env.ANTHROPIC_BASE_URL;
   }
+});
+
+test('Aussprache: Klang zählt, fehlende Silben werden markiert, Ziffern werden gelesen', () => {
+  assert.equal(compareSpeech('她是我妈妈。', '他是我妈妈').complete, true);
+  assert.equal(compareSpeech('现在八点半。', '现在8点半').complete, true);
+  assert.equal(compareSpeech('我有两个儿子。', '我有2个儿子').complete, true);
+  const part = compareSpeech('我想喝水。', '我喝水');
+  assert.equal(part.complete, false);
+  assert.deepEqual(part.syllables.map((x) => x.ok), [true, false, true, true]);
+  assert.equal(compareSpeech('我喝水。', '').complete, false);
+  assert.equal(compareSpeech('我喝水。', '我喝水吧').complete, false);
+  assert.deepEqual(['10', '12', '20', '105', '2026', '0'].map(normalizeChinese), ['十', '十二', '二十', '一百零五', '二千零二十六', '零']);
+});
+
+test('KI-Text wird in bekannte Wörter zerlegt, Unbekanntes bekommt Pinyin', () => {
+  const tokens = annotate('你好！你喜欢啤酒吗？', listWords(db, 1));
+  assert.deepEqual(tokens.map((t) => t.hanzi), ['你好', '！', '你', '喜欢', '啤酒', '吗', '？']);
+  assert.equal(tokens[4].id, undefined);
+  assert.equal(tokens[4].pinyin, 'píjiǔ');
+  assert.equal(tokens[1].pinyin, undefined);
+  assert.deepEqual(annotate('', []), []);
+});
+
+test('Gespräch, Nachsprechen und Diktat', async () => {
+  await post('settings', { provider: 'ollama', baseUrl: fakeUrl, model: 'm' });
+  reply = () => [200, { message: { content: JSON.stringify({ antwort: '你好！你叫什么名字？', deutsch: 'Hallo! Wie heißt du?', korrektur: '', erklaerung: '' }) } }];
+  const { status, data } = await post('chat', { topic: 'kennenlernen', messages: [{ role: 'ich', text: '你好' }] });
+  assert.equal(status, 200, data.error);
+  assert.equal(data.tokens[0].german, 'hallo, guten Tag');
+  assert.match(requests.at(-1).body.messages[1].content, /"schueler":"你好"/);
+  assert.equal((await post('chat', { topic: 'constructor', messages: [] })).status, 400);
+  assert.equal((await post('chat', { topic: 'familie', messages: [{ role: 'system', text: 'x' }] })).status, 400);
+  const s = byHanzi(db, '她是我妈妈。');
+  assert.equal((await post('compare', { sentenceId: s.id, spoken: '他是我妈妈' })).data.complete, true);
+  const spoken = await post('answer', { sentenceId: s.id, direction: 'de-zh', answer: '他是我妈妈', spoken: true });
+  assert.equal(spoken.data.judgedBy, 'vergleich');
+  assert.equal(spoken.data.verdict, 'richtig');
+});
+
+test('Eigener Dienst für die Spracherkennung', async () => {
+  const saved = await post('speech-settings', { mode: 'dienst', baseUrl: `${fakeUrl}/v1`, model: 'gemma4:e2b', apiKey: 'geheim-456' });
+  assert.equal(saved.data.speech.mode, 'dienst');
+  assert.ok(!JSON.stringify(saved.data).includes('geheim-456'));
+  reply = () => [200, { text: ' 你好 ' }];
+  const send = (type) => fetch(`${url}/api/transcribe`, { method: 'POST', headers: { 'content-type': type }, body: 'RIFF' });
+  assert.deepEqual(await (await send('audio/wav')).json(), { text: '你好' });
+  assert.equal(requests.at(-1).url, '/v1/audio/transcriptions');
+  assert.match(requests.at(-1).body, /gemma4:e2b/);
+  assert.equal((await send('text/plain')).status, 415);
+  assert.equal((await post('speech-settings', { mode: 'browser' })).data.speech.baseUrl, `${fakeUrl}/v1`);
 });
 
 test('Fremde Webseiten kommen nicht an die App', async () => {

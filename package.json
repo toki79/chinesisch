@@ -1,6 +1,6 @@
 {
   "name": "chinesisch",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Chinesisch lernen mit KI-Unterstützung",
   "private": true,
   "type": "module",
@@ -12,6 +12,7 @@
     "test": "node --disable-warning=ExperimentalWarning --test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0"
+    "@anthropic-ai/sdk": "^1.25.0",
+    "pinyin-pro": "^3.29.5"
   }
 }
