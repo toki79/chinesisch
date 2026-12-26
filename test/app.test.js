@@ -315,11 +315,13 @@ test('KI-Text wird in bekannte Wörter zerlegt, Unbekanntes bekommt Pinyin', () 
 
 test('Gespräch, Nachsprechen und Diktat', async () => {
   await post('settings', { provider: 'ollama', baseUrl: fakeUrl, model: 'm' });
-  reply = () => [200, { message: { content: JSON.stringify({ antwort: '你好！你叫什么名字？', deutsch: 'Hallo! Wie heißt du?', korrektur: '', erklaerung: '' }) } }];
+  reply = () => [200, { message: { content: JSON.stringify({ antwort: '你好！你叫什么名字？', deutsch: 'Hallo! Wie heißt du?' }) } }];
   const { status, data } = await post('chat', { topic: 'kennenlernen', messages: [{ role: 'ich', text: '你好' }] });
   assert.equal(status, 200, data.error);
   assert.equal(data.tokens[0].german, 'hallo, guten Tag');
-  assert.match(requests.at(-1).body.messages[1].content, /"schueler":"你好"/);
+  assert.deepEqual(requests.at(-1).body.messages.slice(1), [{ role: 'user', content: '你好' }]);
+  await post('chat', { topic: 'kennenlernen', messages: [{ role: 'ki', text: '你好！', german: 'Hallo!' }, { role: 'ich', text: '你好' }] });
+  assert.deepEqual(requests.at(-1).body.messages.slice(1).map((m) => m.role), ['user', 'assistant', 'user']);
   assert.equal((await post('chat', { topic: 'constructor', messages: [] })).status, 400);
   assert.equal((await post('chat', { topic: 'familie', messages: [{ role: 'system', text: 'x' }] })).status, 400);
   const s = byHanzi(db, '她是我妈妈。');
@@ -327,6 +329,17 @@ test('Gespräch, Nachsprechen und Diktat', async () => {
   const spoken = await post('answer', { sentenceId: s.id, direction: 'de-zh', answer: '他是我妈妈', spoken: true });
   assert.equal(spoken.data.judgedBy, 'vergleich');
   assert.equal(spoken.data.verdict, 'richtig');
+});
+
+test('Korrektur im Gespräch: nur bei echten Änderungen', async () => {
+  const check = async (result) => {
+    reply = () => [200, { message: { content: JSON.stringify(result) } }];
+    return (await post('correct', { question: '你喜欢吃什么肉？', text: '是牛肉和猪肉' })).data;
+  };
+  assert.deepEqual(await check({ fehler: true, korrektur: '我喜欢吃牛肉和猪肉。', erklaerung: 'So.' }), { correction: '我喜欢吃牛肉和猪肉。', explanation: 'So.' });
+  assert.equal((await check({ fehler: true, korrektur: '是牛肉和猪肉。', erklaerung: 'Punkt.' })).correction, '');
+  assert.equal((await check({ fehler: false, korrektur: '牛肉', erklaerung: '' })).correction, '');
+  assert.equal((await post('correct', { question: 'x', text: ' ' })).status, 400);
 });
 
 test('Erkannter Text rastet auf gleich klingende Wörter der Liste ein', () => {

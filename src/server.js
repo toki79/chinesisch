@@ -157,7 +157,7 @@ async function readAudio(req) {
 function readChat({ topic, messages }) {
   pruefe(Object.hasOwn(sprechen.THEMEN, topic), 'Unbekanntes Thema.');
   pruefe(Array.isArray(messages) && messages.every((m) => ['ich', 'ki'].includes(m?.role) && typeof m.text === 'string'), 'Ungültiges Gespräch.');
-  return [topic, messages.slice(-12).map((m) => ({ role: m.role, text: m.text.slice(0, 300) }))];
+  return [topic, messages.slice(-12).map((m) => ({ role: m.role, text: m.text.slice(0, 300), german: String(m.german ?? '').slice(0, 500) }))];
 }
 
 async function readJson(req) {
@@ -247,6 +247,11 @@ export function createApp(db, recognition, voice) {
     'POST /api/chat': async (user, req) => {
       const [topic, messages] = readChat(await readJson(req));
       return sprechen.talk(db, user, loadSettings(db, user), topic, messages);
+    },
+    'POST /api/correct': async (user, req) => {
+      const { question, text } = await readJson(req);
+      pruefe(typeof question === 'string' && typeof text === 'string' && text.trim(), 'Es fehlt ein Beitrag.');
+      return sprechen.correct(loadSettings(db, user), question.slice(0, 300), text.slice(0, 300));
     },
     'POST /api/models': async (user, req) => {
       const { provider } = await readJson(req);

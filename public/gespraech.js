@@ -28,7 +28,7 @@ export function initChat(tools) {
   });
   micButton($('chat-mic'), {
     mode: ui.mode,
-    onStart: () => note('Sprich jetzt …'),
+    onStatus: (text) => note(text),
     onInterim: (text) => { $('chat-input').value = text; },
     onText: (text) => {
       $('chat-input').value = text;
@@ -66,6 +66,17 @@ function send() {
   ask();
 }
 
+// Läuft nach der Antwort, damit das Gespräch nicht stockt.
+async function check(question, { text, item }) {
+  const { el, api } = ui;
+  try {
+    const { correction, explanation } = await api('correct', { question, text });
+    if (correction) item.append(el('p', { className: 'fix', textContent: `Besser: ${correction} ${explanation}` }));
+  } catch (error) {
+    item.append(el('p', { className: 'muted', textContent: `Keine Korrektur: ${error.message}` }));
+  }
+}
+
 async function ask() {
   const { $, el, api, sentenceView } = ui;
   const mine = round;
@@ -73,13 +84,10 @@ async function ask() {
   $('chat-send').disabled = true;
   note('Die KI überlegt …');
   try {
-    const reply = await api('chat', { topic, messages: messages.map(({ role, text }) => ({ role, text })) });
+    const reply = await api('chat', { topic, messages: messages.map(({ role, text, german }) => ({ role, text, german })) });
     if (mine !== round) return;
-    const last = messages.at(-1);
-    if (last && reply.correction && reply.correction !== last.text) {
-      last.item.append(el('p', { className: 'fix', textContent: `Besser: ${reply.correction} ${reply.explanation}` }));
-    }
-    messages.push({ role: 'ki', text: reply.text });
+    const [question, mineLast] = messages.slice(-2);
+    messages.push({ role: 'ki', text: reply.text, german: reply.german });
     const item = el('li', { className: 'card' },
       sentenceView({ hanzi: reply.text, tokens: reply.tokens }),
       el('details', {}, el('summary', { textContent: 'Übersetzung zeigen' }), reply.german));
@@ -87,6 +95,7 @@ async function ask() {
     note('');
     item.scrollIntoView({ block: 'nearest' });
     speak(reply.text).catch((error) => note(error.message, true));
+    if (mineLast) check(question.text, mineLast);
   } catch (error) {
     if (mine !== round) return;
     // Beitrag zurück ins Feld, damit nichts verloren geht

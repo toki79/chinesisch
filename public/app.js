@@ -103,7 +103,7 @@ function speechBar(sentence) {
     }
     micButton(b, {
       mode: () => settings.speech.mode,
-      onStart: () => note.replaceChildren('Sprich jetzt …'),
+      onStatus: (text) => note.replaceChildren(text),
       onError: fail,
       onText: compare,
     });
@@ -278,13 +278,18 @@ $('answer').addEventListener('input', (event) => {
 });
 micButton($('dictate'), {
   mode: () => settings.speech.mode,
+  onStatus: (text) => { $('dictate-status').textContent = text; },
   onInterim: (text) => { $('answer').value = text; },
   onText: (text) => {
+    $('dictate-status').textContent = '';
     $('answer').value = text;
     spoken = true;
     $('answer').focus();
   },
-  onError: showError,
+  onError: (text) => {
+    $('dictate-status').textContent = '';
+    showError(text);
+  },
 });
 $('reveal').addEventListener('click', () => submit({ answer: '' }));
 $('answer').addEventListener('keydown', (event) => {

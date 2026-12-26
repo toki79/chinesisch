@@ -93,16 +93,18 @@ async function ollamaChat(settings, body) {
   }
 }
 
-export async function askJson(settings, { system, prompt, schema }) {
+// history: frühere Beiträge eines Gesprächs als { role: 'user' | 'assistant', content }
+export async function askJson(settings, { system, prompt, schema, history = [], temperature = 0 }) {
   if (!settings.model) throw new KiFehler('Wähle zuerst in den Einstellungen ein Modell.');
   const messages = [
     { role: 'system', content: `${system}\n\nAntworte nur mit JSON nach diesem Schema:\n${JSON.stringify(schema)}` },
+    ...history,
     { role: 'user', content: prompt },
   ];
   switch (settings.provider) {
     case 'ollama': {
       // Langes Nachdenken bringt hier wenig und dauert auf kleinen Rechnern Minuten.
-      const body = { model: settings.model, messages, stream: false, think: false, format: schema, options: { temperature: 0 } };
+      const body = { model: settings.model, messages, stream: false, think: false, format: schema, options: { temperature } };
       return parseJson((await ollamaChat(settings, body)).message?.content);
     }
     case 'openai': {
@@ -126,7 +128,7 @@ export async function askJson(settings, { system, prompt, schema }) {
           model: settings.model,
           max_tokens: 16000,
           system,
-          messages: [{ role: 'user', content: prompt }],
+          messages: messages.slice(1),
           output_config: { format: jsonSchemaOutputFormat(schema) },
         });
         if (response.stop_reason !== 'end_turn' || !response.parsed_output) {
