@@ -6,10 +6,14 @@ import { containsHanzi, normalizeChinese, SATZZEICHEN } from './text.js';
 const silben = (text, tone) => pinyin(text, { type: 'array', toneType: tone ? 'symbol' : 'none', v: !tone });
 const gleich = (a, b) => (a === '两' ? '二' : a) === (b === '两' ? '二' : b);
 
+const NACHKLANG = /[呀啊呢耶哦嗯诶]$/;
+
 // Vergleicht nach Klang ohne Töne, denn die Erkennung wählt oft andere Zeichen (他/她) für dieselbe Silbe.
 export function compareSpeech(expected, spoken) {
   const want = normalizeChinese(expected);
-  const got = normalizeChinese(spoken);
+  const heard = normalizeChinese(spoken);
+  // Erkennungen hängen beim Ausklingen gern eine Silbe wie 呀 oder 啊 an.
+  const got = heard.length === want.length + 1 && NACHKLANG.test(heard) && !NACHKLANG.test(want) ? heard.slice(0, -1) : heard;
   const a = [...want].map((hanzi, i) => ({ hanzi, sound: silben(want)[i] }));
   const b = [...got].map((hanzi, i) => ({ hanzi, sound: silben(got)[i] }));
   const same = (x, y) => gleich(x.hanzi, y.hanzi) || (!!x.sound && x.sound === y.sound);
@@ -32,6 +36,38 @@ export function compareSpeech(expected, spoken) {
   }
   const complete = a.length > 0 && a.length === b.length && syllables.every((s) => s.ok);
   return { syllables, complete, heard: spoken };
+}
+
+// Ersetzt falsch gewählte Zeichen durch gleich klingende Wörter der Liste, etwa 鹤 durch 喝.
+// Bekannte Wörter bleiben unverändert, ebenso alles, wozu kein Wort der Liste passt.
+export function snapToWords(text, words) {
+  const known = new Set(words.map((w) => w.hanzi));
+  const bySound = new Map();
+  for (const w of words) {
+    const key = silben(w.hanzi).join(' ');
+    if (!bySound.has(key)) bySound.set(key, w.hanzi);
+  }
+  const chars = normalizeChinese(text);
+  const sounds = silben(chars);
+  if (sounds.length !== chars.length) return text;
+  // Ein einzelnes Zeichen wird nur ersetzt, wenn es nicht zu einem echten Wort wie 啤酒 gehört.
+  const alone = new Set([...new Intl.Segmenter('zh', { granularity: 'word' }).segment(chars)]
+    .filter((s) => s.segment.length === 1).map((s) => s.index));
+  const best = [{ cost: 0, out: '' }];
+  for (let end = 1; end <= chars.length; end += 1) {
+    for (let start = Math.max(0, end - 6); start < end; start += 1) {
+      const part = chars.slice(start, end);
+      const similar = bySound.get(sounds.slice(start, end).join(' '));
+      let step = null;
+      if (known.has(part)) step = { cost: 1, out: part };
+      else if (similar && (end - start > 1 || alone.has(start))) step = { cost: 1.8, out: similar };
+      else if (end - start === 1) step = { cost: 4, out: part };
+      if (!step) continue;
+      const cost = best[start].cost + step.cost;
+      if (!best[end] || cost < best[end].cost) best[end] = { cost, out: best[start].out + step.out };
+    }
+  }
+  return best[chars.length].out;
 }
 
 // Zerlegt freien Text in Wörter der Liste. Unbekanntes bleibt als eigenes Stück mit Pinyin stehen.

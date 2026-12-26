@@ -98,15 +98,21 @@
         <label>Stimme <select id="voice"></select></label>
         <p class="muted" id="voice-hint" hidden>Es ist keine chinesische Stimme installiert. Auf dem Mac findest du sie in den Systemeinstellungen unter Bedienungshilfen, Gesprochene Inhalte, Systemstimme.</p>
         <label>Spracherkennung <select id="speech-mode">
+          <option value="eingebaut">Eingebaut (empfohlen)</option>
           <option value="browser">Im Browser</option>
           <option value="diktat">Diktierprogramm (zum Beispiel Hex)</option>
           <option value="dienst">Eigener Dienst (OpenAI-kompatibel)</option>
         </select></label>
+        <div id="speech-builtin">
+          <p class="muted">Ein Modell für Mandarin, das nur auf diesem Rechner läuft. Deine Aufnahmen bleiben hier. Einmalig werden rund 160 MB geladen.</p>
+          <p id="builtin-status" role="status"></p>
+          <button type="button" id="builtin-install" hidden>Sprachmodell laden</button>
+        </div>
         <div id="speech-browser">
           <p class="muted" id="speech-where"></p>
           <button type="button" id="speech-install" hidden>Erkennung auf diesem Rechner installieren</button>
         </div>
-        <p class="muted" id="speech-dictation">Halte in einem Eingabefeld die Taste deines Diktierprogramms und sprich. Das Programm braucht ein Modell, das Chinesisch kann, und als Sprache Chinesisch. In Hex geht das mit Whisper, nicht mit Parakeet.</p>
+        <p class="muted" id="speech-dictation">Halte in einem Eingabefeld die Taste deines Diktierprogramms und sprich. Das Programm braucht ein Modell, das Chinesisch kann, und als Sprache Chinesisch. In Hex ist das Whisper, nicht Parakeet.</p>
         <div id="speech-service">
           <p class="muted">Zum Beispiel Ollama mit einem Modell, das Audio versteht. Die Aufnahme geht nur an diese Adresse.</p>
           <label>Adresse <input id="speech-url" type="url" autocomplete="off"></label>

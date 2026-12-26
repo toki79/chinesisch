@@ -436,6 +436,8 @@ async function renderSpeechMode() {
   $('speech-service').hidden = mode !== 'dienst';
   $('speech-dictation').hidden = mode !== 'diktat';
   $('speech-browser').hidden = mode !== 'browser';
+  $('speech-builtin').hidden = mode !== 'eingebaut';
+  if (mode === 'eingebaut') await renderBuiltin();
   if (mode !== 'browser') return;
   const local = await localRecognition();
   $('speech-where').textContent = local === 'available'
@@ -444,6 +446,29 @@ async function renderSpeechMode() {
   $('speech-install').hidden = local !== 'downloadable';
 }
 
+async function renderBuiltin() {
+  let s;
+  try {
+    s = await api('recognition');
+  } catch (error) {
+    message('builtin-status', error.message, true);
+    return;
+  }
+  $('builtin-install').hidden = s.installed || s.loading;
+  if (s.loading) message('builtin-status', `Das Sprachmodell wird geladen: ${Math.round(s.progress * 100)} %`);
+  else if (s.error) message('builtin-status', s.error, true);
+  else message('builtin-status', s.installed ? 'Das Sprachmodell ist bereit.' : 'Das Sprachmodell fehlt noch.');
+  if (s.loading) setTimeout(renderBuiltin, 700);
+}
+$('builtin-install').addEventListener('click', async () => {
+  $('builtin-install').hidden = true;
+  try {
+    await api('recognition', {});
+  } catch (error) {
+    message('builtin-status', error.message, true);
+  }
+  renderBuiltin();
+});
 $('speech-mode').addEventListener('change', renderSpeechMode);
 $('speech-install').addEventListener('click', async () => {
   $('speech-install').disabled = true;

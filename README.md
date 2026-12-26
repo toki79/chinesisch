@@ -45,9 +45,10 @@ Ollama kann auch auf einem anderen Rechner im Heimnetz laufen. Starte es dort mi
 
 ## Hören und Sprechen
 
-Zum Vorlesen nutzt die App die chinesischen Stimmen deines Betriebssystems. Für die Spracherkennung gibt es drei Wege:
+Zum Vorlesen nutzt die App die chinesischen Stimmen deines Betriebssystems. Für die Spracherkennung gibt es vier Wege:
 
-- **Im Browser** (voreingestellt): Chrome oder Safari. In Safari muss in den Systemeinstellungen Siri oder Diktieren eingeschaltet sein. Je nach Browser geht die Aufnahme zur Erkennung ins Internet. Die Einstellungen zeigen, ob die Erkennung auf deinem Rechner läuft.
+- **Eingebaut** (empfohlen): Das Mandarin-Modell [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) läuft nur auf deinem Rechner. Lade es einmal in den Einstellungen, es braucht rund 240 MB in `lokal/modelle`.
+- **Im Browser**: Chrome oder Safari. In Safari muss in den Systemeinstellungen Siri oder Diktieren eingeschaltet sein. Je nach Browser geht die Aufnahme zur Erkennung ins Internet. Die Einstellungen zeigen, ob die Erkennung auf deinem Rechner läuft.
 - **Diktierprogramm**: zum Beispiel Hex. Du diktierst direkt in die Eingabefelder. Nötig ist ein Modell, das Chinesisch kann, in Hex also Whisper statt Parakeet, mit Chinesisch als Sprache.
 - **Eigener Dienst**: jede OpenAI-kompatible Schnittstelle für Transkription, zum Beispiel Ollama mit `gemma4:e2b`.
 
@@ -69,4 +70,4 @@ Die App ist nur vom eigenen Rechner aus erreichbar. Der Lernstand ist schon nach
 
 ## Quellen
 
-Die HSK-1-Wortliste stammt aus [hsk-syllabus-vocabulary-parser](https://github.com/Punpuf/hsk-syllabus-vocabulary-parser) (MIT) und wurde mit [hsk-3.0-resources](https://github.com/hskboost/hsk-3.0-resources) abgeglichen. Deutsche Bedeutungen und Übungssätze wurden mit Claude erstellt und nicht von Muttersprachlern geprüft.
+Die HSK-1-Wortliste stammt aus [hsk-syllabus-vocabulary-parser](https://github.com/Punpuf/hsk-syllabus-vocabulary-parser) (MIT) und wurde mit [hsk-3.0-resources](https://github.com/hskboost/hsk-3.0-resources) abgeglichen. Die eingebaute Spracherkennung nutzt [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). Deutsche Bedeutungen und Übungssätze wurden mit Claude erstellt und nicht von Muttersprachlern geprüft.

@@ -110,6 +110,35 @@ async function toWav(blob) {
   return wav((await offline.startRendering()).getChannelData(0), rate);
 }
 
+// Beendet die Aufnahme von selbst, sobald nach dem Sprechen kurz Ruhe ist.
+function watchSilence(stream, stop) {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 2048;
+  context.createMediaStreamSource(stream).connect(analyser);
+  const data = new Float32Array(analyser.fftSize);
+  const started = Date.now();
+  let floor = 1;
+  let spoke = 0;
+  let last = started;
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(data);
+    const level = Math.sqrt(data.reduce((sum, x) => sum + x * x, 0) / data.length);
+    // Direkt nach dem Start liefern manche Mikrofone noch Nullen.
+    if (level > 0.0001) floor = Math.min(floor, level);
+    const now = Date.now();
+    if (level > Math.max(0.01, floor * 3)) {
+      spoke += 1;
+      last = now;
+    }
+    if (spoke >= 3 ? now - last > 1300 : now - started > 8000) stop();
+  }, 80);
+  return () => {
+    clearInterval(timer);
+    context.close();
+  };
+}
+
 async function listenService() {
   let stream;
   try {
@@ -123,9 +152,11 @@ async function listenService() {
   const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
   recorder.start();
   const stop = () => recorder.state !== 'inactive' && recorder.stop();
+  const unwatch = watchSilence(stream, stop);
   const limit = setTimeout(stop, 25_000); // Gemma nimmt höchstens 30 Sekunden an
   const result = stopped.then(async () => {
     clearTimeout(limit);
+    unwatch();
     stream.getTracks().forEach((t) => t.stop());
     const body = await toWav(new Blob(chunks, { type: recorder.mimeType }));
     const response = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body });
@@ -164,7 +195,7 @@ export function micButton(button, { mode, onStart = () => {}, onInterim = () => 
     button.textContent = 'Stopp';
     button.classList.add('recording');
     try {
-      const service = mode() === 'dienst';
+      const service = mode() !== 'browser';
       session = await (service ? listenService() : listenBrowser((text) => { if (!run.cancelled) onInterim(text); }));
       run.stop = session.stop;
       if (run.cancelled) session.stop();

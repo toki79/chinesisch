@@ -9,7 +9,8 @@ import { after, before, test } from 'node:test';
 import { isWord, openDb, parseSentences } from '../src/db.js';
 import { parseJson } from '../src/ki.js';
 import { addAiSentences, checkLocally, listWords, nextSentence, overrideAttempt, recordAttempt, sentenceWithWords, setWordStatus, stats } from '../src/lernen.js';
-import { annotate, compareSpeech } from '../src/sprechen.js';
+import { createRecognition, readWav } from '../src/erkennung.js';
+import { annotate, compareSpeech, snapToWords } from '../src/sprechen.js';
 import { normalizeChinese, normalizePinyin } from '../src/text.js';
 import { createApp } from '../src/server.js';
 
@@ -22,7 +23,7 @@ let reply;
 
 before(async () => {
   db = openDb(':memory:');
-  app = createApp(db);
+  app = createApp(db, { status: () => ({ installed: true }), install() {}, transcribe: async () => '我鹤禅' });
   url = await listen(app);
   fake = createServer(async (req, res) => {
     let body = '';
@@ -295,6 +296,8 @@ test('Aussprache: Klang zählt, fehlende Silben werden markiert, Ziffern werden 
   assert.deepEqual(part.syllables.map((x) => x.ok), [true, false, true, true]);
   assert.equal(compareSpeech('我喝水。', '').complete, false);
   assert.equal(compareSpeech('我喝水。', '我喝水吧').complete, false);
+  assert.equal(compareSpeech('我喝水。', '我喝水呀').complete, true);
+  assert.equal(compareSpeech('你呢？', '你').complete, false);
   assert.deepEqual(['10', '12', '20', '105', '2026', '0'].map(normalizeChinese), ['十', '十二', '二十', '一百零五', '二千零二十六', '零']);
 });
 
@@ -321,6 +324,34 @@ test('Gespräch, Nachsprechen und Diktat', async () => {
   const spoken = await post('answer', { sentenceId: s.id, direction: 'de-zh', answer: '他是我妈妈', spoken: true });
   assert.equal(spoken.data.judgedBy, 'vergleich');
   assert.equal(spoken.data.verdict, 'richtig');
+});
+
+test('Erkannter Text rastet auf gleich klingende Wörter der Liste ein', () => {
+  const words = listWords(db, 1);
+  assert.equal(snapToWords('我鹤蝉', words), '我喝蝉');
+  assert.equal(snapToWords('我和茶', words), '我和茶');
+  assert.equal(snapToWords('我喜欢啤酒', words), '我喜欢啤酒');
+  assert.equal(snapToWords('现在8点', words), '现在八点');
+  assert.equal(snapToWords('', words), '');
+});
+
+test('Eingebaute Erkennung: Auswahl, Formatprüfung, beschädigter Download', async () => {
+  await post('speech-settings', { mode: 'eingebaut' });
+  const r = await fetch(`${url}/api/transcribe`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: 'RIFF' });
+  assert.deepEqual(await r.json(), { text: '我喝禅' });
+  assert.throws(() => readWav(Buffer.from('RIFF')), /Format/);
+  const dir = mkdtempSync(join(tmpdir(), 'modell-'));
+  try {
+    reply = () => [200, { kein: 'Modell' }];
+    const broken = createRecognition(dir, { url: fakeUrl, sha256: 'x', bytes: 10 });
+    broken.install();
+    await broken.done();
+    assert.match(broken.status().error, /beschädigt/);
+    assert.equal(broken.status().installed, false);
+    await assert.rejects(broken.transcribe(Buffer.alloc(0)), /Lade zuerst/);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });
 
 test('Eigener Dienst für die Spracherkennung', async () => {
