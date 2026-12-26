@@ -8,13 +8,13 @@ const synth = window.speechSynthesis;
 let speaking = null; // Verweis halten, sonst brechen manche Browser mitten im Satz ab
 let builtin = false; // Ist die eingebaute Stimme geladen?
 
-// Diese macOS-Stimmen klingen auf Chinesisch blechern und verzerrt, darum stehen sie hinten.
-const BLECHERN = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/;
-const rank = (v) => Number(BLECHERN.test(v.name)) * 2 + Number(!v.localService);
+// Diese macOS-Stimmen klingen verzerrt oder geben nur Geräusche von sich. Auch Firefox
+// sortiert sie seit Version 155 aus: https://bugzilla.mozilla.org/show_bug.cgi?id=2058219
+const DEFEKT = /^(Eddy|Flo|Grandma|Grandpa|Oma|Opa|Reed|Rocko|Sandy|Shelley)\b/;
 
 export const voices = () => (synth?.getVoices() ?? [])
-  .filter((v) => /^(zh|cmn)/i.test(v.lang) && !/HK|TW|yue/i.test(v.lang))
-  .sort((a, b) => rank(a) - rank(b));
+  .filter((v) => /^(zh|cmn)/i.test(v.lang) && !/HK|TW|yue/i.test(v.lang) && !DEFEKT.test(v.name))
+  .sort((a, b) => Number(b.localService) - Number(a.localService));
 
 export function onVoices(callback) {
   callback();
