@@ -205,6 +205,18 @@ test('Ohne KI bewertet man selbst', async () => {
   assert.equal(self.data.stats.today, 1);
 });
 
+test('Im Kopf übersetzt: Aufdecken zählt nicht, erst das eigene Urteil', async () => {
+  const s = byHanzi(db, '太贵了！');
+  const before = stats(db, 1);
+  const shown = await post('answer', { sentenceId: s.id, direction: 'zh-de', answer: '' });
+  assert.equal(shown.data.revealed, true);
+  assert.equal(shown.data.solutions[0], 'Zu teuer!');
+  assert.deepEqual([stats(db, 1).today, stats(db, 1).learning], [before.today, before.learning]);
+  await post('answer', { sentenceId: s.id, direction: 'zh-de', answer: '', selfVerdict: 'richtig' });
+  assert.equal(stats(db, 1).today, before.today + 1);
+  assert.equal(listWords(db, 1).find((w) => w.hanzi === '贵').correct, 1);
+});
+
 const judgement = JSON.stringify({ urteil: 'fast', rueckmeldung: 'Es ist Tee.', korrektur: 'Ich trinke Tee.', falsche_woerter: ['茶', '水'] });
 
 test('Ollama: Modelle laden, bewerten, Fehler melden', async () => {

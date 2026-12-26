@@ -73,7 +73,8 @@ async function answer(db, userId, input) {
     pruefe(['richtig', 'falsch'].includes(input.selfVerdict), 'Unbekanntes Urteil.');
     result = { verdict: input.selfVerdict, judgedBy: 'selbst' };
   } else if (!text) {
-    result = { verdict: 'falsch', judgedBy: 'aufgedeckt' };
+    // Im Kopf übersetzt: erst die Lösung zeigen, gewertet wird mit dem eigenen Urteil.
+    result = { verdict: 'offen', revealed: true };
   } else {
     const local = lernen.checkLocally(sentence, input.direction, text);
     if (local) result = { ...local, judgedBy: 'vergleich' };

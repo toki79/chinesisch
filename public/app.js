@@ -28,7 +28,8 @@ const store = {
 
 let direction = store.get('direction', 'zh-de');
 let current = null;
-let answered = false;
+let answered = false; // gewertet
+let solved = false; // Lösung ist zu sehen
 let settings = null;
 let free = false; // nach dem Tagesziel weiterüben
 const looked = new Set(); // nachgeschlagene Wörter im aktuellen Satz
@@ -82,7 +83,7 @@ function renderTask() {
       s.known + s.learning > 0 ? more : '',
     );
   } else if (direction === 'zh-de') {
-    $('task').replaceChildren(sentenceView(current, (word) => { if (!answered) looked.add(word); }));
+    $('task').replaceChildren(sentenceView(current, (word) => { if (!solved) looked.add(word); }));
   } else {
     $('task').replaceChildren(el('p', { className: 'german', textContent: current.german[0] }));
   }
@@ -110,6 +111,7 @@ async function next() {
     return;
   }
   answered = false;
+  solved = false;
   looked.clear();
   $('result').hidden = true;
   $('answer').value = '';
@@ -141,12 +143,12 @@ function overrideButton(result) {
 
 function showResult(result) {
   const self = result.verdict === 'offen';
-  const revealed = result.judgedBy === 'aufgedeckt';
+  const labels = result.revealed ? ['Gewusst', 'Nicht gewusst'] : ['War richtig', 'War falsch'];
   const box = $('result');
   box.className = `card result ${result.verdict}`;
   const actions = el('div', { className: 'actions' });
   if (self) {
-    for (const [verdict, label] of [['richtig', 'War richtig'], ['falsch', 'War falsch']]) {
+    for (const [verdict, label] of [['richtig', labels[0]], ['falsch', labels[1]]]) {
       const b = el('button', { type: 'button', textContent: label });
       b.addEventListener('click', () => submit({ selfVerdict: verdict }));
       actions.append(b);
@@ -158,7 +160,7 @@ function showResult(result) {
     if (result.judgedBy === 'ki') actions.append(overrideButton(result));
   }
   box.replaceChildren(...[
-    el('p', { className: 'verdict', textContent: revealed ? 'Das ist die Lösung' : URTEIL[result.verdict] }),
+    el('p', { className: 'verdict', textContent: result.revealed ? 'Das ist die Lösung' : URTEIL[result.verdict] }),
     result.error ? el('p', { className: 'error', textContent: result.error }) : null,
     result.feedback ? el('p', { textContent: result.feedback }) : null,
     result.correction ? el('p', { textContent: `Deine Antwort berichtigt: ${result.correction}` }) : null,
@@ -171,7 +173,7 @@ function showResult(result) {
     actions,
   ].filter(Boolean));
   box.hidden = false;
-  if (!self) actions.firstChild.focus();
+  actions.firstChild.focus();
 }
 
 async function submit(extra = {}) {
@@ -181,9 +183,16 @@ async function submit(extra = {}) {
   $('check').textContent = 'Wird geprüft …';
   try {
     const result = await api('answer', { sentenceId: current.id, direction, answer: $('answer').value, helpWords: [...looked], ...extra });
+    if (extra.selfVerdict) {
+      // Die Lösung war schon zu sehen, also direkt weiter.
+      await next();
+      return;
+    }
+    solved = true;
     answered = result.verdict !== 'offen';
     $('answer').readOnly = true;
     $('answer-form').querySelector('.actions').hidden = true;
+    $('answer-form').hidden = !!result.revealed;
     showStats(result.stats);
     showResult(result);
   } catch (error) {
@@ -196,8 +205,7 @@ async function submit(extra = {}) {
 
 $('answer-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  if ($('answer').value.trim()) submit();
-  else $('answer').focus();
+  submit();
 });
 $('reveal').addEventListener('click', () => submit({ answer: '' }));
 $('answer').addEventListener('keydown', (event) => {
