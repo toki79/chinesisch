@@ -103,7 +103,7 @@ async function answer(db, userId, input) {
     // Eingesprochen: Die Erkennung kann 他 und 她 nicht unterscheiden, also zählt der Klang.
     if (!local && input.spoken && input.direction === 'de-zh'
       && solution(sentence, 'de-zh').some((s) => sprechen.compareSpeech(s, text).complete)) {
-      local = { verdict: 'richtig', feedback: 'Nach dem Klang verglichen. Die Töne wurden nicht geprüft.' };
+      local = { verdict: 'richtig', feedback: 'Die Silben stimmen.' };
     }
     if (local) result = { ...local, judgedBy: 'vergleich' };
     else {
@@ -215,7 +215,8 @@ export function createApp(db, recognition, voice, toneModel) {
       saveSpeech(db, user, await readJson(req));
       return publicSettings(db, user);
     },
-    // Mit ?sentence=… wird das Gesprochene gleich mit diesem Übungssatz verglichen.
+    // Mit ?sentence=… wird das Gesprochene gleich mit diesem Übungssatz verglichen. Mit &free=1 darf
+    // es auch eine andere Lösung oder ein ganz eigener Satz sein, dann zählt, was verstanden wurde.
     'POST /api/transcribe': async (user, req, url) => {
       const id = url.searchParams.get('sentence');
       const sentence = id && lernen.sentenceWithWords(db, user, Number(id));
@@ -224,10 +225,16 @@ export function createApp(db, recognition, voice, toneModel) {
       const { mode } = publicSettings(db, user).speech;
       const builtin = mode === 'eingebaut' ? await recognition.transcribe(audio) : null;
       const heard = builtin?.text ?? await ki.transcribe(speechRow(db, user), audio);
-      const text = sprechen.snapToWords(heard, lernen.listWords(db, user));
+      const words = lernen.listWords(db, user);
+      const text = sprechen.snapToWords(heard, words);
       if (!sentence) return { text };
-      const comparison = sprechen.compareSpeech(sentence.hanzi, heard);
-      return { text, comparison: builtin ? await sprechen.checkTones(db, user, sentence, comparison, builtin, toneModel) : comparison };
+      let target = sentence;
+      if (url.searchParams.get('free') === '1' && !sprechen.compareSpeech(sentence.hanzi, heard).complete) {
+        const hanzi = sentence.alternatives.find((s) => sprechen.compareSpeech(s, heard).complete) ?? text;
+        target = { hanzi, tokens: sprechen.annotate(hanzi, words) };
+      }
+      const comparison = sprechen.compareSpeech(target.hanzi, heard);
+      return { text, comparison: builtin ? await sprechen.checkTones(db, user, target, comparison, builtin, toneModel) : comparison };
     },
     'GET /api/recognition': () => {
       recognition.warmUp();

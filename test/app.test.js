@@ -439,6 +439,12 @@ test('Nachsprechen prüft die Töne und merkt sich die Stimmlage', async () => {
   assert.equal(bad.syllables[1].tone.verdict, 'falsch');
   assert.equal(bad.syllables[1].tone.heard, 2);
   assert.equal(bad.syllables[1].tone.expected, 4);
+  // Einsprechen: auch ein eigener Satz bekommt seine Töne geprüft
+  const own = byHanzi(db, '再见！');
+  const free = await fetch(`${url}/api/transcribe?sentence=${own.id}&free=1`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: 'RIFF' });
+  const freeResult = (await free.json()).comparison;
+  assert.equal(freeResult.complete, true);
+  assert.equal(freeResult.syllables[1].tone.verdict, 'falsch');
   assert.equal((await fetch(`${url}/api/transcribe?sentence=99999`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: 'RIFF' })).status, 404);
 });
 

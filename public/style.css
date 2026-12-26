@@ -98,3 +98,4 @@ form p { margin: 0; }
   #words .de { grid-column: 1 / -1; grid-row: 2; }
   .switch, .switch button { flex: 1; }
 }
+.result > .hint { margin-bottom: 1rem; }

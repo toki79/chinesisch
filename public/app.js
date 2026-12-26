@@ -33,6 +33,7 @@ let direction = store.get('direction', 'zh-de');
 let current = null;
 let answered = false; // gewertet
 let spoken = false; // Antwort kommt unverändert aus der Spracherkennung
+let spokenTones = null; // dazu das Ergebnis der Tonprüfung
 let solved = false; // Lösung ist zu sehen
 let settings = null;
 let free = false; // weiterüben, obwohl nichts fällig ist
@@ -82,7 +83,7 @@ function spokenResult({ syllables, complete, tones }, spoken) {
     return el('span', { className: `syllable ${state}` }, el('span', { className: 'py', textContent: s.pinyin }),
       el('span', { className: 'zh', lang: 'zh-CN', textContent: s.hanzi }), s.tone ? toneCurve(s.tone) : null);
   }));
-  const lines = [complete ? 'Gut verstanden!' : `Nicht alles verstanden (gehört: ${spoken}).`];
+  const lines = spoken === undefined ? [] : [complete ? 'Gut verstanden!' : `Nicht alles verstanden (gehört: ${spoken}).`];
   for (const { hanzi, tone } of wrong) {
     lines.push(`${hanzi} klang eher wie der ${tone.heard}. Ton (${TONNAMEN[tone.heard]}). Richtig ist der ${tone.expected}. Ton (${TONNAMEN[tone.expected]}).`);
   }
@@ -141,7 +142,7 @@ function speechBar(sentence) {
     }
     micButton(b, {
       mode: () => settings.speech.mode,
-      query: `?sentence=${sentence.id}`,
+      query: () => `?sentence=${sentence.id}`,
       onStatus: (text) => note.replaceChildren(text),
       onError: fail,
       onText: compare,
@@ -206,6 +207,7 @@ function showError(message) {
 async function next() {
   quiet();
   spoken = false;
+  spokenTones = null;
   try {
     const data = await api(`next?direction=${direction}${free ? '&free=1' : ''}`);
     current = data.sentence;
@@ -267,6 +269,7 @@ function showResult(result) {
     el('p', { className: 'verdict', textContent: result.revealed ? 'Das ist die Lösung' : URTEIL[result.verdict] }),
     result.error ? el('p', { className: 'error', textContent: result.error }) : null,
     result.feedback ? el('p', { textContent: result.feedback }) : null,
+    spokenTones ? el('div', { className: 'hint' }, 'Deine Aussprache:', ...spokenResult(spokenTones)) : null,
     result.correction ? el('p', { textContent: `Deine Antwort berichtigt: ${result.correction}` }) : null,
     direction === 'de-zh'
       ? sentenceView(result.sentence)
@@ -313,16 +316,19 @@ $('answer-form').addEventListener('submit', (event) => {
 });
 $('answer').addEventListener('input', (event) => {
   // Diktierprogramme fügen den ganzen Text auf einmal ein.
+  spokenTones = null;
   spoken = event.inputType === 'insertFromPaste' || (event.inputType === 'insertText' && event.data?.length > 1);
 });
 micButton($('dictate'), {
   mode: () => settings.speech.mode,
   onStatus: (text) => { $('dictate-status').textContent = text; },
   onInterim: (text) => { $('answer').value = text; },
-  onText: (text) => {
+  query: () => `?sentence=${current.id}&free=1`,
+  onText: (text, result) => {
     $('dictate-status').textContent = '';
     $('answer').value = text;
     spoken = true;
+    spokenTones = result?.comparison ?? null;
     $('answer').focus();
   },
   onError: (text) => {

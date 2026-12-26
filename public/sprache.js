@@ -294,8 +294,8 @@ export function quiet() {
 
 // Verdrahtet einen Knopf: erster Klick nimmt auf, zweiter beendet.
 // Danach lässt sich die eigene Aufnahme anhören, um sie mit dem Text zu vergleichen.
-// query geht an die Erkennung der App mit, onText bekommt dann als Zweites deren ganze Antwort.
-export function micButton(button, { mode, query = '', onStatus = () => {}, onInterim = () => {}, onText, onError }) {
+// query() geht an die Erkennung der App mit, onText bekommt dann als Zweites deren ganze Antwort.
+export function micButton(button, { mode, query = () => '', onStatus = () => {}, onInterim = () => {}, onText, onError }) {
   const label = button.textContent;
   let session = null;
   let recording = null;
@@ -333,7 +333,7 @@ export function micButton(button, { mode, query = '', onStatus = () => {}, onInt
         if (!run.cancelled) button.after(replay);
       };
       if (!service) ready();
-      session = await (service ? listenService({ query, onReady: ready, onAudio: keep, useLead }) : listenBrowser((text) => { if (!run.cancelled) onInterim(text); }));
+      session = await (service ? listenService({ query: query(), onReady: ready, onAudio: keep, useLead }) : listenBrowser((text) => { if (!run.cancelled) onInterim(text); }));
       run.stop = session.stop;
       if (run.cancelled) session.stop();
       if (service) session.stopped.then(() => { if (!run.cancelled) onStatus('Einen Moment …'); });
