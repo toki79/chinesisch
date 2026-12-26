@@ -24,7 +24,7 @@ let reply;
 
 before(async () => {
   db = openDb(':memory:');
-  app = createApp(db, { status: () => ({ installed: true }), install() {}, transcribe: async () => '我鹤禅' }, {
+  app = createApp(db, { status: () => ({ installed: true }), install() {}, warmUp() {}, transcribe: async () => '我鹤禅' }, {
     status: () => ({ installed: true }), install() {}, warmUp() {}, speak: async (text, slow) => Buffer.from(text + (slow ? ' langsam' : '')),
   });
   url = await listen(app);

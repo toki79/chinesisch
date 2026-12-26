@@ -35,6 +35,9 @@ export function createRecognition(folder, source = QUELLE) {
 
   return {
     ...model,
+    warmUp() {
+      if (model.installed()) recognizer().catch(() => {}); // den Fehler zeigt dann transcribe()
+    },
     async transcribe(wav) {
       if (!model.installed()) throw new KiFehler('Lade zuerst in den Einstellungen das Sprachmodell.');
       const speech = readWav(wav);

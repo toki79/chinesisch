@@ -52,7 +52,7 @@ Zum Vorlesen lädst du in den Einstellungen am besten die eingebaute Stimme ([Ko
 - **Diktierprogramm**: zum Beispiel Hex. Du diktierst direkt in die Eingabefelder. Nötig ist ein Modell, das Chinesisch kann, in Hex also Whisper statt Parakeet, mit Chinesisch als Sprache.
 - **Eigener Dienst**: jede OpenAI-kompatible Schnittstelle für Transkription, zum Beispiel Ollama mit `gemma4:e2b`.
 
-Die Aufnahme endet von selbst nach 2,5 Sekunden Pause. Mit „Meine Aufnahme“ hörst du sie danach an und siehst, ob etwas abgeschnitten wurde oder die Aussprache nicht verstanden wurde.
+Die Aufnahme endet von selbst nach 2,5 Sekunden Pause. Danach bleibt das Mikrofon noch eine Minute bereit, damit der nächste Satz sofort beginnen kann. In dieser Zeit wird nichts gespeichert. Mit „Meine Aufnahme“ hörst du sie danach an und siehst, ob etwas abgeschnitten wurde oder die Aussprache nicht verstanden wurde.
 
 Das Nachsprechen prüft, ob deine Silben verstanden werden. Töne prüft die App noch nicht.
 

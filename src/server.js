@@ -10,7 +10,7 @@ import * as sprechen from './sprechen.js';
 import { createVoice } from './stimme.js';
 
 const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
-const DATEIEN = new Set(['/index.html', '/app.js', '/sprache.js', '/gespraech.js', '/style.css', '/icon.svg']);
+const DATEIEN = new Set(['/index.html', '/app.js', '/sprache.js', '/aufnahme.js', '/gespraech.js', '/style.css', '/icon.svg']);
 const LOKAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 class Eingabefehler extends Error {
@@ -220,7 +220,10 @@ export function createApp(db, recognition, voice) {
       const text = await (mode === 'eingebaut' ? recognition.transcribe(audio) : ki.transcribe(speechRow(db, user), audio));
       return { text: sprechen.snapToWords(text, lernen.listWords(db, user)) };
     },
-    'GET /api/recognition': () => recognition.status(),
+    'GET /api/recognition': () => {
+      recognition.warmUp();
+      return recognition.status();
+    },
     'POST /api/recognition': () => {
       recognition.install();
       return recognition.status();

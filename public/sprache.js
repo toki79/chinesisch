@@ -62,6 +62,7 @@ async function play(data, mine) {
   playing = output.createBufferSource();
   playing.buffer = buffer;
   playing.connect(output.destination);
+  playing.onended = ({ target }) => { if (playing === target) playing = null; };
   playing.start();
 }
 
@@ -151,75 +152,126 @@ function wav(samples, rate) {
   return view.buffer;
 }
 
-async function toWav(blob) {
-  const rate = 16000;
-  const context = new AudioContext();
-  const audio = await context.decodeAudioData(await blob.arrayBuffer()).finally(() => context.close());
-  const offline = new OfflineAudioContext(1, Math.ceil(audio.duration * rate), rate);
+const RATE = 16000;
+
+async function toWav(blocks, rate) {
+  const length = blocks.reduce((sum, b) => sum + b.length, 0);
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil((length / rate) * RATE)), RATE);
+  const buffer = offline.createBuffer(1, Math.max(1, length), rate);
+  let at = 0;
+  for (const b of blocks) {
+    buffer.copyToChannel(b, 0, at);
+    at += b.length;
+  }
   const source = offline.createBufferSource();
-  source.buffer = audio;
+  source.buffer = buffer;
   source.connect(offline.destination);
   source.start();
-  return wav((await offline.startRendering()).getChannelData(0), rate);
+  return wav((await offline.startRendering()).getChannelData(0), RATE);
 }
 
 const DENKPAUSE = 2500; // Wer noch lernt, braucht zwischen den Wörtern Zeit.
+const VORLAUF = 0.3; // Sekunden vor dem Klick, die noch zur Aufnahme gehören
+const BEREIT = 60_000; // so lange bleibt das Mikrofon nach einer Aufnahme offen
+const loudness = (block) => Math.sqrt(block.reduce((sum, x) => sum + x * x, 0) / block.length);
 
-// Meldet, wann das Mikrofon wirklich liefert, und beendet die Aufnahme von selbst,
-// sobald nach dem Sprechen länger Ruhe ist.
-function watchMicrophone(stream, { onReady, stop }) {
-  const context = new AudioContext();
-  const analyser = context.createAnalyser();
-  analyser.fftSize = 2048;
-  context.createMediaStreamSource(stream).connect(analyser);
-  const data = new Float32Array(analyser.fftSize);
+// Ein Mikrofon zu öffnen dauert auf manchen Rechnern über eine Sekunde. Darum bleibt es
+// zwischen zwei Sätzen kurz offen. Außerhalb einer Aufnahme wird der Ton nur verworfen.
+let microphone = null;
+let closing;
+
+function closeMicrophone() {
+  clearTimeout(closing);
+  const old = microphone;
+  microphone = null;
+  old?.then(({ stream, context }) => {
+    stream.getTracks().forEach((t) => t.stop());
+    context.close();
+  }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !active) closeMicrophone();
+});
+
+async function openMicrophone() {
+  const context = new AudioContext(); // noch im Klick, sonst bleibt es in Safari stumm
+  try {
+    // Die Filter für Telefonate starten langsam, blenden Anfänge aus und verschlechtern
+    // in Firefox auf dem Mac die Wiedergabe. Das Sprachmodell braucht sie nicht.
+    const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    const [stream] = await Promise.all([
+      navigator.mediaDevices.getUserMedia({ audio }).catch((error) => {
+        throw new Error(FEHLER[error.name === 'NotFoundError' ? 'audio-capture' : 'not-allowed']);
+      }),
+      context.audioWorklet.addModule('/aufnahme.js'),
+    ]);
+    const node = new AudioWorkletNode(context, 'aufnahme', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+    context.createMediaStreamSource(stream).connect(node);
+    const mic = { stream, context, before: [], live: false, onBlock: null };
+    node.port.onmessage = ({ data }) => {
+      // Manche Mikrofone liefern beim Start zuerst nur Nullen.
+      mic.live ||= loudness(data) > 0;
+      mic.before.push(data);
+      if (mic.before.length * data.length > VORLAUF * context.sampleRate) mic.before.shift();
+      mic.onBlock?.(data);
+    };
+    stream.getTracks()[0].addEventListener('ended', closeMicrophone); // abgesteckt oder gesperrt
+    return mic;
+  } catch (error) {
+    context.close();
+    throw error;
+  }
+}
+
+async function listenService({ onReady, onAudio, useLead }) {
+  clearTimeout(closing);
+  if (!microphone) {
+    microphone = openMicrophone();
+    fetch('/api/recognition').catch(() => {}); // lädt das Modell, während du sprichst
+  }
+  let mic;
+  try {
+    mic = await microphone;
+  } catch (error) {
+    microphone = null;
+    throw error;
+  }
+  const rate = mic.context.sampleRate;
+  const blocks = mic.live && useLead ? [...mic.before] : [];
+  const levels = blocks.map(loudness);
   const started = Date.now();
-  let floor = 1;
   let ready = false;
   let spoke = 0;
   let last = started;
+  let peak = 0;
+  let finish;
+  const stopped = new Promise((resolve) => { finish = resolve; });
+  // Der Takt läuft auch, wenn das Mikrofon gar nichts liefert.
   const timer = setInterval(() => {
-    analyser.getFloatTimeDomainData(data);
-    const level = Math.sqrt(data.reduce((sum, x) => sum + x * x, 0) / data.length);
-    // Direkt nach dem Start liefern manche Mikrofone noch Nullen.
-    if (level > 0.0001) floor = Math.min(floor, level);
     const now = Date.now();
-    if (!ready && (level > 0.0001 || now - started > 1500)) {
+    if (!ready && (mic.live || now - started > 3000)) {
       ready = true;
+      last = now;
       onReady();
     }
-    if (level > Math.max(0.005, floor * 3)) {
-      spoke += 1;
-      last = now;
-    }
-    if (spoke >= 3 ? now - last > DENKPAUSE : now - started > 10_000) stop();
-  }, 80);
-  return () => {
-    clearInterval(timer);
-    context.close();
+    if (now - started > 25_000 || (spoke >= 4 ? now - last > DENKPAUSE : now - started > 12_000)) finish(); // Gemma nimmt höchstens 30 Sekunden an
+  }, 50);
+  mic.onBlock = (block) => {
+    blocks.push(block);
+    const level = loudness(block);
+    levels.push(level);
+    peak = Math.max(peak, level);
+    // Grundrauschen: das leiseste Zehntel der Aufnahme
+    const floor = levels.toSorted((a, b) => a - b)[Math.floor(levels.length / 10)];
+    const speech = Math.max(0.002, floor * 3);
+    if (level > speech) spoke += 1;
+    if (level > Math.min(speech, peak / 4)) last = Date.now();
   };
-}
-
-async function listenService(onReady, onAudio) {
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch (error) {
-    throw new Error(FEHLER[error.name === 'NotFoundError' ? 'audio-capture' : 'not-allowed']);
-  }
-  const recorder = new MediaRecorder(stream);
-  const chunks = [];
-  recorder.ondataavailable = (event) => chunks.push(event.data);
-  const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
-  recorder.start();
-  const stop = () => recorder.state !== 'inactive' && recorder.stop();
-  const unwatch = watchMicrophone(stream, { onReady, stop });
-  const limit = setTimeout(stop, 25_000); // Gemma nimmt höchstens 30 Sekunden an
   const result = stopped.then(async () => {
-    clearTimeout(limit);
-    unwatch();
-    stream.getTracks().forEach((t) => t.stop());
-    const body = await toWav(new Blob(chunks, { type: recorder.mimeType }));
+    clearInterval(timer);
+    mic.onBlock = null;
+    closing = setTimeout(closeMicrophone, BEREIT);
+    const body = await toWav(blocks, rate);
     onAudio(body);
     const response = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body });
     const data = await response.json();
@@ -227,7 +279,7 @@ async function listenService(onReady, onAudio) {
     if (!data.text) throw new Error(FEHLER['no-speech']);
     return data.text;
   });
-  return { result, stop, stopped };
+  return { result, stop: finish, stopped };
 }
 
 let active = null; // laufende Aufnahme: { cancelled, stop }
@@ -261,20 +313,26 @@ export function micButton(button, { mode, onStatus = () => {}, onInterim = () =>
     if (active) return;
     const run = { cancelled: false };
     active = run;
+    // Was gerade noch vorgelesen wurde, gehört nicht in die Aufnahme.
+    const useLead = !playing && !synth?.speaking;
     hush();
     replay.remove();
     onStatus('Moment, das Mikrofon startet …');
-    button.textContent = 'Stopp';
-    button.classList.add('recording');
+    button.textContent = 'Moment …';
     try {
       const service = mode() !== 'browser';
-      const ready = () => { if (!run.cancelled) onStatus('Sprich jetzt …'); };
+      const ready = () => {
+        if (run.cancelled) return;
+        button.textContent = 'Stopp';
+        button.classList.add('recording');
+        onStatus('Sprich jetzt …');
+      };
       const keep = (audio) => {
         recording = audio;
         if (!run.cancelled) button.after(replay);
       };
       if (!service) ready();
-      session = await (service ? listenService(ready, keep) : listenBrowser((text) => { if (!run.cancelled) onInterim(text); }));
+      session = await (service ? listenService({ onReady: ready, onAudio: keep, useLead }) : listenBrowser((text) => { if (!run.cancelled) onInterim(text); }));
       run.stop = session.stop;
       if (run.cancelled) session.stop();
       if (service) session.stopped.then(() => { if (!run.cancelled) onStatus('Einen Moment …'); });
