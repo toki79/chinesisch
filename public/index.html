@@ -96,7 +96,9 @@
       <h1>Hören und Sprechen</h1>
       <form id="speech-form" class="card">
         <label>Stimme <select id="voice"></select></label>
-        <p class="muted" id="voice-hint" hidden>Es ist keine chinesische Stimme installiert. Auf dem Mac findest du sie in den Systemeinstellungen unter Bedienungshilfen, Gesprochene Inhalte, Systemstimme.</p>
+        <p class="muted">Die eingebaute Stimme läuft nur auf diesem Rechner und liest natürlicher vor als viele Systemstimmen. Einmalig werden rund 150 MB geladen.</p>
+        <p id="voice-status" role="status"></p>
+        <button type="button" id="voice-install" hidden>Stimme laden</button>
         <label>Spracherkennung <select id="speech-mode">
           <option value="eingebaut">Eingebaut (empfohlen)</option>
           <option value="browser">Im Browser</option>

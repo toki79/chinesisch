@@ -7,6 +7,7 @@ import { createRecognition } from './erkennung.js';
 import * as ki from './ki.js';
 import * as lernen from './lernen.js';
 import * as sprechen from './sprechen.js';
+import { createVoice } from './stimme.js';
 
 const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const DATEIEN = new Set(['/index.html', '/app.js', '/sprache.js', '/gespraech.js', '/style.css', '/icon.svg']);
@@ -177,7 +178,7 @@ async function readJson(req) {
   }
 }
 
-export function createApp(db, recognition) {
+export function createApp(db, recognition, voice) {
   // Hier kommt später die Anmeldung hin. Bis dahin gibt es nur eine Person.
   const currentUser = () => 1;
 
@@ -224,6 +225,19 @@ export function createApp(db, recognition) {
       recognition.install();
       return recognition.status();
     },
+    'GET /api/voice': () => {
+      voice.warmUp();
+      return voice.status();
+    },
+    'POST /api/voice': () => {
+      voice.install();
+      return voice.status();
+    },
+    'GET /api/speak': (_user, _req, url) => {
+      const text = (url.searchParams.get('text') ?? '').trim();
+      pruefe(text && text.length <= 300, 'Dieser Text lässt sich nicht vorlesen.');
+      return voice.speak(text, url.searchParams.get('slow') === '1');
+    },
     'POST /api/compare': async (user, req) => {
       const { sentenceId, spoken } = await readJson(req);
       const sentence = lernen.sentenceWithWords(db, user, Number(sentenceId));
@@ -254,7 +268,12 @@ export function createApp(db, recognition) {
 
       const url = new URL(req.url, 'http://localhost');
       const route = routes[`${req.method} ${url.pathname}`];
-      if (route) return json(200, await route(currentUser(req), req, url));
+      if (route) {
+        const data = await route(currentUser(req), req, url);
+        if (!Buffer.isBuffer(data)) return json(200, data);
+        res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=86400' });
+        return res.end(data);
+      }
       const path = url.pathname === '/' ? '/index.html' : url.pathname;
       pruefe(req.method === 'GET' && DATEIEN.has(path), 'Nicht gefunden.', 404);
       const content = await readFile(fileURLToPath(new URL(`../public${path}`, import.meta.url)));
@@ -277,7 +296,8 @@ export function createApp(db, recognition) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const file = process.env.CHINESISCH_DB ?? fileURLToPath(new URL('../lokal/chinesisch.sqlite', import.meta.url));
   const port = Number(process.env.PORT ?? 4321);
-  const server = createApp(openDb(file), createRecognition(join(dirname(file), 'modelle')));
+  const models = join(dirname(file), 'modelle');
+  const server = createApp(openDb(file), createRecognition(models), createVoice(models));
   server.on('error', (error) => {
     console.error(error.code === 'EADDRINUSE'
       ? `Port ${port} ist belegt. Starte mit einem anderen, zum Beispiel: PORT=${port + 1} npm start`

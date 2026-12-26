@@ -1,35 +1,85 @@
 // Sprachausgabe und Spracherkennung. Die Oberfläche kennt nur speak() und listen().
 const store = localStorage;
 
-// --- Vorlesen: nutzt die Stimmen des Betriebssystems ---
+// --- Vorlesen: eingebaute Stimme oder eine des Betriebssystems ---
 
+export const EINGEBAUT = 'eingebaut';
 const synth = window.speechSynthesis;
 let speaking = null; // Verweis halten, sonst brechen manche Browser mitten im Satz ab
+let builtin = false; // Ist die eingebaute Stimme geladen?
+
+// Diese macOS-Stimmen klingen auf Chinesisch blechern und verzerrt, darum stehen sie hinten.
+const BLECHERN = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/;
+const rank = (v) => Number(BLECHERN.test(v.name)) * 2 + Number(!v.localService);
 
 export const voices = () => (synth?.getVoices() ?? [])
   .filter((v) => /^(zh|cmn)/i.test(v.lang) && !/HK|TW|yue/i.test(v.lang))
-  .sort((a, b) => Number(b.localService) - Number(a.localService));
+  .sort((a, b) => rank(a) - rank(b));
 
 export function onVoices(callback) {
   callback();
   synth?.addEventListener?.('voiceschanged', callback);
 }
 
-export function speak(text, { slow = false } = {}) {
-  if (!synth) throw new Error('Dieser Browser kann nicht vorlesen.');
+export const setBuiltin = (ready) => { builtin = ready; };
+
+// Ohne eigene Wahl gilt die eingebaute Stimme, sobald sie geladen ist.
+export function currentVoice() {
   const list = voices();
-  if (list.length === 0) {
-    throw new Error('Es ist keine chinesische Stimme installiert. Auf dem Mac findest du sie in den Systemeinstellungen unter Bedienungshilfen, Gesprochene Inhalte, Systemstimme.');
-  }
-  synth.cancel();
+  const saved = store.getItem('voice');
+  if (builtin && (saved === EINGEBAUT || !list.some((v) => v.voiceURI === saved))) return EINGEBAUT;
+  return (list.find((v) => v.voiceURI === saved) ?? list[0])?.voiceURI ?? '';
+}
+
+let output = null;
+let playing = null;
+let turn = 0; // Nur der jüngste Auftrag darf klingen
+
+// Safari gibt Ton nur frei, wenn er bei einem Klick eingeschaltet wird.
+document.addEventListener('click', () => {
+  if (!builtin) return;
+  output ??= new AudioContext();
+  if (output.state !== 'running') output.resume();
+}, true);
+
+const speakUrl = (text, slow) => `/api/speak?${new URLSearchParams({ text, slow: slow ? 1 : 0 })}`;
+
+// Lässt den Satz schon sprechen, während du ihn liest. Dann kommt der Ton beim Klick sofort.
+export function prepare(text) {
+  if (currentVoice() === EINGEBAUT) fetch(speakUrl(text, false)).catch(() => {});
+}
+
+async function speakBuiltin(text, slow) {
+  const mine = turn;
+  const response = await fetch(speakUrl(text, slow));
+  if (!response.ok) throw new Error((await response.json()).error);
+  output ??= new AudioContext();
+  const buffer = await output.decodeAudioData(await response.arrayBuffer());
+  if (mine !== turn) return;
+  playing = output.createBufferSource();
+  playing.buffer = buffer;
+  playing.connect(output.destination);
+  playing.start();
+}
+
+export async function speak(text, { slow = false } = {}) {
+  hush();
+  const uri = currentVoice();
+  if (uri === EINGEBAUT) return speakBuiltin(text, slow);
+  if (!uri) throw new Error('Es gibt noch keine chinesische Stimme. Lade in den Einstellungen die eingebaute Stimme.');
   speaking = new SpeechSynthesisUtterance(text);
   speaking.lang = 'zh-CN';
-  speaking.voice = list.find((v) => v.voiceURI === store.getItem('voice')) ?? list[0];
+  speaking.voice = voices().find((v) => v.voiceURI === uri);
   speaking.rate = slow ? 0.5 : 0.85;
   synth.speak(speaking);
 }
 
-const hush = () => synth?.cancel();
+function hush() {
+  turn += 1;
+  synth?.cancel();
+  playing?.stop();
+  playing = null;
+}
 
 // --- Erkennen im Browser ---
 

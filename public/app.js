@@ -1,4 +1,4 @@
-import { quiet, installRecognition, localRecognition, micButton, onVoices, speak, voices } from './sprache.js';
+import { EINGEBAUT, currentVoice, quiet, installRecognition, localRecognition, micButton, onVoices, prepare, setBuiltin, speak, voices } from './sprache.js';
 import { initChat, showChat } from './gespraech.js';
 
 const $ = (id) => document.getElementById(id);
@@ -56,19 +56,14 @@ function wann(iso) {
 
 // Knöpfe zum Anhören und, bei Übungssätzen, zum Nachsprechen
 function speechBar(sentence) {
+  prepare(sentence.hanzi);
   const note = el('p', { className: 'hint' });
   note.setAttribute('role', 'status');
   const bar = el('div', { className: 'actions speech' });
   const fail = (text) => note.replaceChildren(el('span', { className: 'error', textContent: text }));
   for (const [label, slow] of [['Anhören', false], ['Langsam', true]]) {
     const b = el('button', { type: 'button', textContent: label });
-    b.addEventListener('click', () => {
-      try {
-        speak(sentence.hanzi, { slow });
-      } catch (error) {
-        fail(error.message);
-      }
-    });
+    b.addEventListener('click', () => speak(sentence.hanzi, { slow }).catch((error) => fail(error.message)));
     bar.append(b);
   }
   if (sentence.id) {
@@ -339,13 +334,7 @@ function renderWords() {
       }
     });
     const hear = el('button', { type: 'button', className: 'zh', lang: 'zh-CN', title: 'Anhören', textContent: w.hanzi });
-    hear.addEventListener('click', () => {
-      try {
-        speak(w.hanzi);
-      } catch (error) {
-        $('word-count').textContent = error.message;
-      }
-    });
+    hear.addEventListener('click', () => speak(w.hanzi).catch((error) => { $('word-count').textContent = error.message; }));
     return el('li', { title: `${w.correct}-mal richtig, ${w.wrong}-mal falsch` },
       hear,
       el('span', { className: 'py', textContent: w.pinyin }),
@@ -446,29 +435,55 @@ async function renderSpeechMode() {
   $('speech-install').hidden = local !== 'downloadable';
 }
 
-async function renderBuiltin() {
-  let s;
-  try {
-    s = await api('recognition');
-  } catch (error) {
-    message('builtin-status', error.message, true);
-    return;
-  }
-  $('builtin-install').hidden = s.installed || s.loading;
-  if (s.loading) message('builtin-status', `Das Sprachmodell wird geladen: ${Math.round(s.progress * 100)} %`);
-  else if (s.error) message('builtin-status', s.error, true);
-  else message('builtin-status', s.installed ? 'Das Sprachmodell ist bereit.' : 'Das Sprachmodell fehlt noch.');
-  if (s.loading) setTimeout(renderBuiltin, 700);
+// Zeigt, ob ein eingebautes Modell geladen ist, und verdrahtet seinen Knopf zum Laden.
+function modelBox({ path, id, name, onStatus = () => {} }) {
+  const button = $(`${id}-install`);
+  const show = (text, isError) => message(`${id}-status`, text, isError);
+  const render = async (body) => {
+    try {
+      const s = await api(path, body);
+      button.hidden = s.installed || s.loading;
+      if (s.loading) show(`${name} wird geladen: ${Math.round(s.progress * 100)} %`);
+      else if (s.error) show(s.error, true);
+      else show(s.installed ? `${name} ist bereit.` : `${name} fehlt noch.`);
+      onStatus(s);
+      if (s.loading) setTimeout(render, 700);
+    } catch (error) {
+      show(error.message, true);
+    }
+  };
+  button.addEventListener('click', () => {
+    button.hidden = true;
+    render({});
+  });
+  return () => render();
 }
-$('builtin-install').addEventListener('click', async () => {
-  $('builtin-install').hidden = true;
-  try {
-    await api('recognition', {});
-  } catch (error) {
-    message('builtin-status', error.message, true);
-  }
-  renderBuiltin();
+const renderBuiltin = modelBox({ path: 'recognition', id: 'builtin', name: 'Das Sprachmodell' });
+
+let builtinVoice = false;
+let voiceLoading = false;
+function renderVoices() {
+  const list = voices().map((v) => el('option', { value: v.voiceURI, textContent: v.name }));
+  if (builtinVoice) list.unshift(el('option', { value: EINGEBAUT, textContent: 'Eingebaut (empfohlen)' }));
+  $('voice').replaceChildren(...list);
+  $('voice').disabled = list.length === 0;
+  $('voice').value = currentVoice();
+}
+const renderVoiceBox = modelBox({
+  path: 'voice',
+  id: 'voice',
+  name: 'Die eingebaute Stimme',
+  onStatus: ({ installed, loading }) => {
+    // Wer die Stimme gerade geladen hat, will sie auch hören.
+    if (installed && voiceLoading) store.set('voice', EINGEBAUT);
+    voiceLoading = loading;
+    builtinVoice = installed;
+    setBuiltin(installed);
+    renderVoices();
+  },
 });
+onVoices(renderVoices);
+renderVoiceBox();
 $('speech-mode').addEventListener('change', renderSpeechMode);
 $('speech-install').addEventListener('click', async () => {
   $('speech-install').disabled = true;
@@ -480,15 +495,7 @@ $('speech-install').addEventListener('click', async () => {
 });
 $('voice').addEventListener('change', () => {
   store.set('voice', $('voice').value);
-  speak('你好！');
-});
-onVoices(() => {
-  const list = voices();
-  $('voice').replaceChildren(...list.map((v) => el('option', { value: v.voiceURI, textContent: v.name })));
-  $('voice').disabled = list.length === 0;
-  $('voice-hint').hidden = list.length > 0;
-  const saved = store.get('voice', '');
-  if (list.some((v) => v.voiceURI === saved)) $('voice').value = saved;
+  speak('你好！').catch((error) => message('voice-status', error.message, true));
 });
 $('speech-form').addEventListener('submit', async (event) => {
   event.preventDefault();

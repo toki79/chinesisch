@@ -86,11 +86,7 @@ async function ask() {
     $('chat-log').append(item);
     note('');
     item.scrollIntoView({ block: 'nearest' });
-    try {
-      speak(reply.text);
-    } catch (error) {
-      note(error.message, true);
-    }
+    speak(reply.text).catch((error) => note(error.message, true));
   } catch (error) {
     if (mine !== round) return;
     // Beitrag zurück ins Feld, damit nichts verloren geht

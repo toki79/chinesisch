@@ -10,6 +10,7 @@ import { isWord, openDb, parseSentences } from '../src/db.js';
 import { parseJson } from '../src/ki.js';
 import { addAiSentences, checkLocally, listWords, nextSentence, overrideAttempt, recordAttempt, sentenceWithWords, setWordStatus, stats } from '../src/lernen.js';
 import { createRecognition, readWav } from '../src/erkennung.js';
+import { createVoice, stretch, writeWav } from '../src/stimme.js';
 import { annotate, compareSpeech, snapToWords } from '../src/sprechen.js';
 import { normalizeChinese, normalizePinyin } from '../src/text.js';
 import { createApp } from '../src/server.js';
@@ -23,7 +24,9 @@ let reply;
 
 before(async () => {
   db = openDb(':memory:');
-  app = createApp(db, { status: () => ({ installed: true }), install() {}, transcribe: async () => '我鹤禅' });
+  app = createApp(db, { status: () => ({ installed: true }), install() {}, transcribe: async () => '我鹤禅' }, {
+    status: () => ({ installed: true }), install() {}, warmUp() {}, speak: async (text, slow) => Buffer.from(text + (slow ? ' langsam' : '')),
+  });
   url = await listen(app);
   fake = createServer(async (req, res) => {
     let body = '';
@@ -343,7 +346,7 @@ test('Eingebaute Erkennung: Auswahl, Formatprüfung, beschädigter Download', as
   const dir = mkdtempSync(join(tmpdir(), 'modell-'));
   try {
     reply = () => [200, { kein: 'Modell' }];
-    const broken = createRecognition(dir, { url: fakeUrl, sha256: 'x', bytes: 10 });
+    const broken = createRecognition(dir, { name: 'm', url: fakeUrl, sha256: 'x', bytes: 10, files: ['a'] });
     broken.install();
     await broken.done();
     assert.match(broken.status().error, /beschädigt/);
@@ -352,6 +355,25 @@ test('Eingebaute Erkennung: Auswahl, Formatprüfung, beschädigter Download', as
   } finally {
     rmSync(dir, { recursive: true });
   }
+});
+
+test('Eingebaute Stimme: Tondatei, Grenzen, fehlendes Modell', async () => {
+  const spoken = await fetch(`${url}/api/speak?text=${encodeURIComponent('你好')}&slow=1`);
+  assert.equal(spoken.headers.get('content-type'), 'audio/wav');
+  assert.equal(await spoken.text(), '你好 langsam');
+  assert.equal((await fetch(`${url}/api/speak?text=`)).status, 400);
+  assert.equal((await fetch(`${url}/api/speak?text=${'a'.repeat(301)}`)).status, 400);
+  const samples = readWav(writeWav(new Float32Array([0, 0.5, -1]), 16000));
+  assert.equal(samples.length, 3);
+  assert.ok(Math.abs(samples[1] - 0.5) < 0.001);
+  // Gedehnt wird die Länge, nicht die Tonhöhe.
+  const rate = 24000;
+  const tone = Float32Array.from({ length: rate }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 200 * i) / rate));
+  const slow = stretch(tone, rate, 0.5);
+  assert.ok(Math.abs(slow.length / tone.length - 2) < 0.05);
+  const crossings = slow.slice(rate / 2, rate * 1.5).filter((s, i, a) => i > 0 && a[i - 1] < 0 && s >= 0).length;
+  assert.ok(Math.abs(crossings - 200) <= 2, `${crossings} Hz`);
+  await assert.rejects(createVoice(join(tmpdir(), 'gibt-es-nicht')).speak('你好'), /Lade zuerst/);
 });
 
 test('Eigener Dienst für die Spracherkennung', async () => {

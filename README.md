@@ -45,7 +45,7 @@ Ollama kann auch auf einem anderen Rechner im Heimnetz laufen. Starte es dort mi
 
 ## Hören und Sprechen
 
-Zum Vorlesen nutzt die App die chinesischen Stimmen deines Betriebssystems. Für die Spracherkennung gibt es vier Wege:
+Zum Vorlesen lädst du in den Einstellungen am besten die eingebaute Stimme ([Kokoro](https://github.com/hexgrad/kokoro), rund 190 MB in `lokal/modelle`). Sie läuft nur auf deinem Rechner. Ohne sie nutzt die App die chinesischen Stimmen deines Betriebssystems. Für die Spracherkennung gibt es vier Wege:
 
 - **Eingebaut** (empfohlen): Das Mandarin-Modell [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) läuft nur auf deinem Rechner. Lade es einmal in den Einstellungen, es braucht rund 240 MB in `lokal/modelle`.
 - **Im Browser**: Chrome oder Safari. In Safari muss in den Systemeinstellungen Siri oder Diktieren eingeschaltet sein. Je nach Browser geht die Aufnahme zur Erkennung ins Internet. Die Einstellungen zeigen, ob die Erkennung auf deinem Rechner läuft.
