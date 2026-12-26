@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { isWord, openDb, parseSentences } from '../src/db.js';
 import { parseJson } from '../src/ki.js';
-import { addAiSentences, checkLocally, listWords, nextSentence, overrideAttempt, recordAttempt, sentenceWithWords, setNewPerDay, setWordStatus, stats } from '../src/lernen.js';
+import { addAiSentences, checkLocally, listWords, nextSentence, overrideAttempt, recordAttempt, sentenceWithWords, setWordStatus, stats } from '../src/lernen.js';
 import { normalizePinyin } from '../src/text.js';
 import { createApp } from '../src/server.js';
 
@@ -72,6 +72,7 @@ test('Wiederholung: Abstände wachsen, Fehler werfen zurück, Benutzer bleiben g
   own.exec("INSERT INTO users (id, name) VALUES (2, 'Zwei')");
   const attempt = (now, verdict, wrongWords) =>
     recordAttempt(own, 1, byHanzi(own, '我喝茶。'), { direction: 'zh-de', answer: 'x', verdict, judgedBy: 'ki', wrongWords, now });
+  attempt(T0, 'falsch', ['我', '喝', '茶']); // erst unbekannt, dann gelernt
   attempt(T0, 'richtig');
   assert.equal(word(own, '茶').due, day(1, 0).toISOString());
   attempt(new Date(T0.getTime() + 60_000), 'richtig'); // vor der Zeit: rückt nicht vor
@@ -94,62 +95,61 @@ test('Nachgeschlagene Wörter gelten nicht als gewusst', () => {
   const own = openDb(':memory:');
   recordAttempt(own, 1, byHanzi(own, '我喝茶。'), { direction: 'zh-de', answer: 'x', verdict: 'richtig', judgedBy: 'ki', helpWords: ['茶'], now: T0 });
   assert.equal(word(own, '茶').due, new Date(T0.getTime() + 600_000).toISOString());
-  assert.equal(word(own, '喝').due, day(1, 0).toISOString());
+  assert.equal(word(own, '喝').due, day(7, 0).toISOString()); // auf Anhieb gewusst
+  assert.equal(word(own, '喝').status, 'bekannt');
 });
 
-test('Tagesablauf: Tagesziel, Fertig, Weiterüben, am nächsten Tag zuerst Wiederholung', () => {
-  const own = openDb(':memory:');
-  const play = (now, options = {}) => {
-    const s = nextSentence(own, 1, { now, ...options });
-    if (s) recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'richtig', judgedBy: 'ki', now });
-    return s;
-  };
-  let rounds = 0;
-  while (play(T0)) assert.ok((rounds += 1) < 50, 'kein Ende');
-  assert.equal(stats(own, 1, T0).newToday, 5);
-  const extra = play(T0, { free: true });
-  assert.ok(extra.tokens.filter((t) => t.id).every((t) => t.status !== 'neu'));
-  const review = nextSentence(own, 1, { now: day(1) });
-  assert.ok(review.tokens.filter((t) => t.id).every((t) => t.status !== 'neu'));
-  setNewPerDay(own, 1, 0);
-  while (play(day(1))) assert.ok((rounds += 1) < 100, 'kein Ende');
-  assert.equal(stats(own, 1, day(1)).newToday, 0);
-});
-
-test('Zwei Monate Lernen bringen alle 300 Wörter ein, ohne dass der Ablauf hängen bleibt', () => {
-  const own = openDb(':memory:');
-  let max = 0;
-  for (let d = 0; d < 75; d += 1) {
-    let n = 0;
-    for (;;) {
-      const s = nextSentence(own, 1, { now: day(d) });
-      if (!s) break;
-      recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'richtig', judgedBy: 'ki', now: day(d) });
-      assert.ok((n += 1) < 200, `Tag ${d} endet nicht`);
-    }
-    max = Math.max(max, n);
+// Spielt einen Tag durch. knows entscheidet je Satz, ob er gewusst wird.
+const playDay = (own, now, knows, max = 400) => {
+  const played = [];
+  for (let s = nextSentence(own, 1, { now }); s && played.length < max; s = nextSentence(own, 1, { now })) {
+    recordAttempt(own, 1, s, { direction: 'zh-de', answer: '', verdict: knows(s) ? 'richtig' : 'falsch', judgedBy: 'selbst', now });
+    played.push(s);
   }
-  const s = stats(own, 1, day(75));
-  assert.equal(s.known + s.learning, 300);
-  assert.ok(max < 60, `${max} Sätze an einem Tag`);
+  return played;
+};
+const isNew = (s) => s.tokens.some((t) => t.id && t.status === 'neu');
+
+test('Wer alles kann, bekommt ohne Limit immer weiter neue Wörter', () => {
+  const own = openDb(':memory:');
+  const first = playDay(own, T0, () => true);
+  assert.ok(first.length < 200, `${first.length} Sätze`);
+  assert.ok(first.every(isNew));
+  assert.equal(stats(own, 1, T0).known, 300);
+  assert.ok(nextSentence(own, 1, { now: T0, free: true }), 'weiterüben geht');
+  assert.equal(nextSentence(own, 1, { now: day(6) }), null);
+  assert.ok(!isNew(nextSentence(own, 1, { now: day(8) })));
 });
 
-test('Viele unsichere Wörter bremsen neue', () => {
+test('Bei zu vielen unsicheren Wörtern kommen erst diese, danach wieder neue', () => {
   const own = openDb(':memory:');
-  for (const w of listWords(own, 1).slice(0, 10)) setWordStatus(own, 1, w.id, 'lernen', day(3));
-  assert.equal(nextSentence(own, 1, { now: T0 }), null);
+  playDay(own, T0, () => false, 40);
+  const learning = stats(own, 1, T0).learning;
+  assert.ok(learning >= 10 && learning <= 13, `${learning} Wörter`);
+  assert.ok(!isNew(nextSentence(own, 1, { now: T0 })));
+  const played = playDay(own, T0, () => true, 60);
+  assert.ok(played.some(isNew));
+});
+
+test('Morgens kommen fällige Wörter vor neuen', () => {
+  const own = openDb(':memory:');
+  playDay(own, T0, () => false, 6);
+  playDay(own, T0, (s) => !isNew(s), 30);
+  assert.ok(stats(own, 1, day(1)).due > 0);
+  assert.ok(!isNew(nextSentence(own, 1, { now: day(1) })));
 });
 
 test('Bewertung ändern stellt den alten Lernstand her', () => {
   const own = openDb(':memory:');
   const s = byHanzi(own, '我喝茶。');
+  recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'falsch', judgedBy: 'ki', now: T0 });
   recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'richtig', judgedBy: 'ki', now: T0 });
   const id = recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'falsch', judgedBy: 'ki', wrongWords: ['茶'], now: day(1) });
-  assert.equal(word(own, '茶').wrong, 1);
+  assert.equal(word(own, '茶').wrong, 2);
   assert.ok(overrideAttempt(own, 1, id, 'richtig', day(1)));
-  assert.equal(word(own, '茶').wrong, 0);
+  assert.equal(word(own, '茶').wrong, 1);
   assert.equal(word(own, '茶').due, day(4, 0).toISOString());
-  assert.equal(own.prepare('SELECT count(*) AS n FROM attempts').get().n, 2);
+  assert.equal(own.prepare('SELECT count(*) AS n FROM attempts').get().n, 3);
   assert.equal(overrideAttempt(own, 1, id - 1, 'falsch'), null);
 });
 
@@ -281,12 +281,6 @@ test('Claude: Anfrage und Antwort über das SDK', async () => {
   } finally {
     delete process.env.ANTHROPIC_BASE_URL;
   }
-});
-
-test('Lernziel nimmt nur sinnvolle Zahlen', async () => {
-  assert.equal((await post('goal', { newPerDay: 8 })).data.stats.newPerDay, 8);
-  assert.equal((await post('goal', { newPerDay: -1 })).status, 400);
-  assert.equal((await post('goal', { newPerDay: null })).status, 400);
 });
 
 test('Fremde Webseiten kommen nicht an die App', async () => {

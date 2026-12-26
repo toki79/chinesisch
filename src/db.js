@@ -71,6 +71,8 @@ const MIGRATIONS = [
    ALTER TABLE user_words ADD COLUMN introduced_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z';
    ALTER TABLE attempts ADD COLUMN words_before TEXT;
    UPDATE user_words SET box = 3, due_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+7 days') WHERE status = 'bekannt';`,
+  // 2: Das Tempo richtet sich nach den Antworten statt nach einem festen Tagesziel
+  'ALTER TABLE users DROP COLUMN new_per_day',
 ];
 
 function migrate(db) {

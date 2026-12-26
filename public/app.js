@@ -31,13 +31,13 @@ let current = null;
 let answered = false; // gewertet
 let solved = false; // Lösung ist zu sehen
 let settings = null;
-let free = false; // nach dem Tagesziel weiterüben
+let free = false; // weiterüben, obwohl nichts fällig ist
 const looked = new Set(); // nachgeschlagene Wörter im aktuellen Satz
 
 let lastStats = null;
 function showStats(s) {
   lastStats = s;
-  $('stats').textContent = `${s.due} fällig · heute ${s.newToday} von ${s.newPerDay} neu · ${s.known} von ${s.total} bekannt`;
+  $('stats').textContent = `${s.due} fällig · heute ${s.newToday} neu · ${s.known} von ${s.total} bekannt`;
 }
 
 // --- Üben ---
@@ -79,7 +79,7 @@ function renderTask() {
     const s = lastStats;
     $('task').replaceChildren(
       el('p', { className: 'german', textContent: 'Für jetzt bist du fertig!' }),
-      el('p', { className: 'muted', textContent: s.nextDue ? `Die nächste Wiederholung kommt: ${wann(s.nextDue)}.` : 'Erhöhe in den Einstellungen die Zahl neuer Wörter, um anzufangen.' }),
+      el('p', { className: 'muted', textContent: s.nextDue ? `Die nächste Wiederholung kommt: ${wann(s.nextDue)}.` : 'Es ist nichts zu wiederholen.' }),
       s.known + s.learning > 0 ? more : '',
     );
   } else if (direction === 'zh-de') {
@@ -342,16 +342,6 @@ $('invent').addEventListener('click', async () => {
   }
 });
 
-$('goal-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  try {
-    showStats((await api('goal', { newPerDay: $('new-per-day').valueAsNumber })).stats);
-    message('goal-message', 'Gespeichert.');
-  } catch (error) {
-    message('goal-message', error.message, true);
-  }
-});
-
 // --- Start ---
 
 async function route() {
@@ -380,7 +370,6 @@ try {
   settings = state.settings;
   showStats(state.stats);
   renderSettings();
-  $('new-per-day').value = state.stats.newPerDay;
 } catch (error) {
   $('stats').textContent = error.message;
 }

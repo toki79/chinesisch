@@ -20,9 +20,9 @@ npm start
 - Sätze in beide Richtungen übersetzen, Pinyin lässt sich ausblenden
 - 300 Wörter und 172 Übungssätze für HSK 1
 - Tippen oder im Kopf übersetzen, dann die Lösung aufdecken und „Gewusst“ oder „Nicht gewusst“ wählen
-- Richtig gewusste Wörter kommen nach 1, 3, 7, 16, 35 und 90 Tagen wieder, falsche nach zehn Minuten
+- Auf Anhieb gewusste Wörter gelten gleich als bekannt. Andere kommen nach 1, 3, 7, 16, 35 und 90 Tagen wieder, falsche nach zehn Minuten
 - Wer die Bedeutung eines Wortes nachschlägt, bekommt es ebenfalls bald wieder
-- Neue Wörter kommen dosiert dazu, voreingestellt sind fünf pro Tag. Bei zehn unsicheren Wörtern wartet die App mit neuen
+- Neue Wörter kommen in deinem Tempo: immer weiter, solange du die Wörter kannst. Sind zehn noch unsicher, übt die App erst diese
 - Eine KI bewertet Antworten, die von der Musterlösung abweichen, und erfindet auf Wunsch neue Sätze. Liegt sie daneben, änderst du das Urteil
 
 Ohne KI vergleichst du solche Antworten selbst mit der Musterlösung.

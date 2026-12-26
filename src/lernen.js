@@ -7,7 +7,7 @@ const PAUSE_ENDET = 60 * 60_000; // ... außer die letzte Übung ist über eine 
 const ABSTAENDE = [0, 1, 3, 7, 16, 35, 90]; // Tage bis zur nächsten Wiederholung, je Stufe
 const BEKANNT_AB = 3; // ab dieser Stufe gilt ein Wort als bekannt
 const KURZ = 10 * 60_000; // unsichere Wörter kommen nach zehn Minuten wieder
-const MAX_UNSICHER = 10; // bei so vielen unsicheren Wörtern kommen keine neuen dazu
+const MAX_UNSICHER = 10; // erst wenn weniger Wörter unsicher sind, kommen neue dazu
 
 const startOfDay = (now, days = 0) => {
   const d = new Date(now);
@@ -38,19 +38,11 @@ export function sentenceWithWords(db, userId, id) {
   };
 }
 
-function newWordBudget(db, userId, now) {
-  const limit = db.prepare('SELECT new_per_day FROM users WHERE id = ?').get(userId).new_per_day;
-  const introduced = db.prepare('SELECT count(*) AS n FROM user_words WHERE user_id = ? AND introduced_at >= ?')
-    .get(userId, startOfDay(now).toISOString()).n;
-  const shaky = db.prepare('SELECT count(*) AS n FROM user_words WHERE user_id = ? AND box = 0').get(userId).n;
-  return { limit, introduced, left: shaky >= MAX_UNSICHER ? 0 : Math.max(0, limit - introduced) };
-}
-
-// Reihenfolge: fällige Wörter, dann neue Wörter bis zum Tagesziel, dann ist Schluss für heute.
-// Mit free geht es danach mit schon bekannten Sätzen weiter.
+// Reihenfolge: fällige Wörter, dann neue. Sitzen zu viele Wörter noch nicht, kommen erst diese dran.
+// Mit free geht es am Ende mit schon bekannten Sätzen weiter.
 export function nextSentence(db, userId, { free = false, now = new Date(), random = Math.random } = {}) {
-  const mine = new Map(db.prepare(`SELECT w.hanzi, uw.due_at FROM user_words uw JOIN words w ON w.id = uw.word_id
-    WHERE uw.user_id = ?`).all(userId).map((r) => [r.hanzi, r.due_at]));
+  const mine = new Map(db.prepare(`SELECT w.hanzi, uw.due_at, uw.box FROM user_words uw JOIN words w ON w.id = uw.word_id
+    WHERE uw.user_id = ?`).all(userId).map((r) => [r.hanzi, r]));
   const nowIso = now.toISOString();
   const counts = new Map(db.prepare('SELECT sentence_id, count(*) AS n FROM attempts WHERE user_id = ? GROUP BY sentence_id')
     .all(userId).map((r) => [r.sentence_id, r.n]));
@@ -61,7 +53,8 @@ export function nextSentence(db, userId, { free = false, now = new Date(), rando
     return {
       id: s.id,
       unknown: words.filter((w) => !mine.has(w)).length,
-      due: words.filter((w) => mine.get(w) <= nowIso).length,
+      due: words.filter((w) => mine.get(w)?.due_at <= nowIso).length,
+      shaky: words.filter((w) => mine.get(w)?.box === 0).length,
       seen: counts.get(s.id) ?? 0,
     };
   });
@@ -73,24 +66,17 @@ export function nextSentence(db, userId, { free = false, now = new Date(), rando
     }
     return best && sentenceWithWords(db, userId, best.id);
   };
-  const review = (s) => s.unknown * 50 - s.due * 10 + s.seen * 3;
-  const due = all.filter((s) => s.due > 0);
-  const fresh = due.filter((s) => !recent.has(s.id));
-  // Sätze ohne unbekannte Wörter zuerst, damit Wiederholen das Tagesziel nicht unterläuft.
-  const found = pick(fresh.filter((s) => s.unknown === 0), review);
-  if (found) return found;
+  const review = (s) => s.unknown * 50 - (s.due + s.shaky) * 10 + s.seen * 3;
+  const rested = all.filter((s) => !recent.has(s.id));
+  const introduce = (s) => s.unknown * 10 - s.shaky * 5;
+  const shaky = [...mine.values()].filter((w) => w.box === 0).length;
 
-  const { left, limit, introduced } = newWordBudget(db, userId, now);
-  if (left > 0) {
-    const withNew = all.filter((s) => s.unknown > 0);
-    const fitting = withNew.filter((s) => s.unknown <= left);
-    const score = (s) => s.unknown * 10 - s.due * 5;
-    const next = pick(fitting, score) ?? (introduced === 0 && limit > 0 ? pick(withNew, score) : null);
-    if (next) return next;
-  }
-  // Übrig bleiben fällige Wörter aus gerade geübten Sätzen und von Hand hinzugefügte Wörter.
-  const rest = pick(due, review);
-  if (rest || !free) return rest;
+  const found = pick(rested.filter((s) => s.due > 0 && s.unknown === 0), review)
+    ?? (shaky < MAX_UNSICHER ? pick(all.filter((s) => s.unknown > 0), introduce) : null)
+    ?? pick(rested.filter((s) => s.shaky > 0 && s.unknown === 0), review)
+    // Übrig bleiben gerade geübte Sätze und von Hand hinzugefügte Wörter.
+    ?? pick(all.filter((s) => s.due > 0 || s.shaky > 0), review);
+  if (found || !free) return found;
   const familiar = all.filter((s) => s.unknown === 0);
   return pick(familiar.filter((s) => !recent.has(s.id)), (s) => s.seen * 3) ?? pick(familiar, (s) => s.seen * 3);
 }
@@ -125,8 +111,10 @@ function gradeWord(word, { verdict, wrong, help }) {
 function schedule(old, grade, now) {
   const box = old?.box ?? 0;
   if (grade === 'fehler') return { box: Math.max(0, Math.min(box - 2, 1)), due: dueAfter(0, now) };
-  // Wer vor der Zeit übt, verliert nichts, rückt aber auch nicht vor.
-  if (old && old.due_at > now.toISOString()) return { box, due: old.due_at };
+  // Auf Anhieb gewusst: Das Wort war schon bekannt und muss nicht erst gelernt werden.
+  if (!old && grade === 'gut') return { box: BEKANNT_AB, due: dueAfter(BEKANNT_AB, now) };
+  // Wer vor der Zeit übt, verliert nichts, rückt aber auch nicht vor. Unsichere Wörter dürfen jederzeit.
+  if (old?.box > 0 && old.due_at > now.toISOString()) return { box, due: old.due_at };
   if (grade === 'gut') {
     const next = Math.min(box + 1, ABSTAENDE.length - 1);
     return { box: next, due: dueAfter(next, now) };
@@ -199,7 +187,7 @@ export function setWordStatus(db, userId, wordId, status, now = new Date()) {
   if (status === 'neu') {
     db.prepare('DELETE FROM user_words WHERE user_id = ? AND word_id = ?').run(userId, wordId);
   } else {
-    // Von Hand eingetragene Wörter zählen nicht zum Tagesziel für neue Wörter.
+    // Von Hand eingetragene Wörter zählen nicht als heute neu gelernt.
     const box = status === 'bekannt' ? BEKANNT_AB : 0;
     db.prepare(`INSERT INTO user_words (user_id, word_id, status, box, due_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (user_id, word_id) DO UPDATE SET status = excluded.status, box = excluded.box, due_at = excluded.due_at`)
@@ -208,22 +196,16 @@ export function setWordStatus(db, userId, wordId, status, now = new Date()) {
   return true;
 }
 
-export function setNewPerDay(db, userId, count) {
-  db.prepare('UPDATE users SET new_per_day = ? WHERE id = ?').run(count, userId);
-}
-
 export function stats(db, userId, now = new Date()) {
   const count = (sql, ...args) => db.prepare(sql).get(userId, ...args).n;
   const words = 'SELECT count(*) AS n FROM user_words WHERE user_id = ?';
-  const { limit, introduced } = newWordBudget(db, userId, now);
   return {
     total: db.prepare('SELECT count(*) AS n FROM words').get().n,
     learning: count(`${words} AND status = 'lernen'`),
     known: count(`${words} AND status = 'bekannt'`),
     due: count(`${words} AND due_at <= ?`, now.toISOString()),
     nextDue: db.prepare('SELECT min(due_at) AS at FROM user_words WHERE user_id = ? AND due_at > ?').get(userId, now.toISOString()).at,
-    newToday: introduced,
-    newPerDay: limit,
+    newToday: count(`${words} AND introduced_at >= ?`, startOfDay(now).toISOString()),
     today: count("SELECT count(*) AS n FROM attempts WHERE user_id = ? AND date(created_at, 'localtime') = date('now', 'localtime')"),
   };
 }

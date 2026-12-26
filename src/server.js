@@ -153,12 +153,6 @@ export function createApp(db) {
       pruefe(changed, 'Nur die letzte Bewertung lässt sich ändern.', 409);
       return { attemptId: changed.id, stats: lernen.stats(db, user) };
     },
-    'POST /api/goal': async (user, req) => {
-      const { newPerDay } = await readJson(req);
-      pruefe(Number.isInteger(newPerDay) && newPerDay >= 0 && newPerDay <= 50, 'Bitte eine Zahl von 0 bis 50 eingeben.');
-      lernen.setNewPerDay(db, user, newPerDay);
-      return { stats: lernen.stats(db, user) };
-    },
     'GET /api/words': (user) => ({ words: lernen.listWords(db, user) }),
     'POST /api/word-status': async (user, req) => {
       const { id, status } = await readJson(req);
