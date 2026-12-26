@@ -351,6 +351,7 @@ test('Erkannter Text rastet auf gleich klingende Wörter der Liste ein', () => {
   const words = listWords(db, 1);
   assert.equal(snapToWords('我鹤蝉', words), '我喝蝉');
   assert.equal(snapToWords('我和茶', words), '我和茶');
+  assert.equal(snapToWords('那些人是谁', words), '那些人是谁'); // nicht 认识
   assert.equal(snapToWords('我喜欢啤酒', words), '我喜欢啤酒');
   assert.equal(snapToWords('现在8点', words), '现在八点');
   assert.equal(snapToWords('', words), '');
@@ -445,6 +446,8 @@ test('Nachsprechen prüft die Töne und merkt sich die Stimmlage', async () => {
   const freeResult = (await free.json()).comparison;
   assert.equal(freeResult.complete, true);
   assert.equal(freeResult.syllables[1].tone.verdict, 'falsch');
+  const chat = await fetch(`${url}/api/transcribe?free=1`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: 'RIFF' });
+  assert.equal((await chat.json()).comparison.syllables[1].tone.verdict, 'falsch');
   assert.equal((await fetch(`${url}/api/transcribe?sentence=99999`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: 'RIFF' })).status, 404);
 });
 

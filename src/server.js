@@ -215,8 +215,9 @@ export function createApp(db, recognition, voice, toneModel) {
       saveSpeech(db, user, await readJson(req));
       return publicSettings(db, user);
     },
-    // Mit ?sentence=… wird das Gesprochene gleich mit diesem Übungssatz verglichen. Mit &free=1 darf
+    // Mit ?sentence=… wird das Gesprochene gleich mit diesem Übungssatz verglichen. Mit free=1 darf
     // es auch eine andere Lösung oder ein ganz eigener Satz sein, dann zählt, was verstanden wurde.
+    // Im Gespräch gibt es keinen Satz, dort steht nur free=1.
     'POST /api/transcribe': async (user, req, url) => {
       const id = url.searchParams.get('sentence');
       const sentence = id && lernen.sentenceWithWords(db, user, Number(id));
@@ -227,10 +228,11 @@ export function createApp(db, recognition, voice, toneModel) {
       const heard = builtin?.text ?? await ki.transcribe(speechRow(db, user), audio);
       const words = lernen.listWords(db, user);
       const text = sprechen.snapToWords(heard, words);
-      if (!sentence) return { text };
+      const free = url.searchParams.get('free') === '1';
+      if (!text || (!sentence && !free)) return { text };
       let target = sentence;
-      if (url.searchParams.get('free') === '1' && !sprechen.compareSpeech(sentence.hanzi, heard).complete) {
-        const hanzi = sentence.alternatives.find((s) => sprechen.compareSpeech(s, heard).complete) ?? text;
+      if (free && !(sentence && sprechen.compareSpeech(sentence.hanzi, heard).complete)) {
+        const hanzi = sentence?.alternatives.find((s) => sprechen.compareSpeech(s, heard).complete) ?? text;
         target = { hanzi, tokens: sprechen.annotate(hanzi, words) };
       }
       const comparison = sprechen.compareSpeech(target.hanzi, heard);

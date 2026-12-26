@@ -74,6 +74,14 @@ function toneCurve({ expected, curve }) {
   return box;
 }
 
+// Kurzfassung für das Gespräch, wo die Einzelheiten nur stören würden
+function toneSummary({ syllables, tones }) {
+  if (tones !== 'geprueft') return 'Töne nicht geprüft';
+  const list = (verdict) => syllables.filter((s) => s.tone?.verdict === verdict).map((s) => s.hanzi).join('、');
+  const parts = [list('falsch') && `falsch: ${list('falsch')}`, list('unsicher') && `nicht eindeutig: ${list('unsicher')}`].filter(Boolean);
+  return `Töne ${parts.length ? parts.join(', ') : 'unauffällig'}`;
+}
+
 // Zeigt je Silbe, ob sie verstanden wurde und ob der Ton stimmt.
 function spokenResult({ syllables, complete, tones }, spoken) {
   const wrong = syllables.filter((s) => s.tone?.verdict === 'falsch');
@@ -577,7 +585,7 @@ $('invent').addEventListener('click', async () => {
 
 // --- Start ---
 
-initChat({ $, el, api, sentenceView, mode: () => settings.speech.mode });
+initChat({ $, el, api, sentenceView, spokenResult, toneSummary, mode: () => settings.speech.mode });
 
 async function route() {
   const name = ['sprechen', 'woerter', 'einstellungen'].find((n) => location.hash === `#${n}`) ?? 'ueben';

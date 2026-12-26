@@ -102,7 +102,7 @@ export function snapToWords(text, words) {
       const similar = bySound.get(sounds.slice(start, end).join(' '));
       let step = null;
       if (known.has(part)) step = { cost: 1, out: part };
-      else if (similar && (end - start > 1 || alone.has(start))) step = { cost: 1.8, out: similar };
+      else if (similar && (end - start > 1 || alone.has(start))) step = { cost: 1 + 0.9 * (end - start), out: similar }; // teurer als lauter bekannte Wörter
       else if (end - start === 1) step = { cost: 4, out: part };
       if (!step) continue;
       const cost = best[start].cost + step.cost;

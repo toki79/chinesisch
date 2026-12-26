@@ -3,6 +3,7 @@ import { micButton, speak } from './sprache.js';
 let ui;
 let topic = null;
 let messages = [];
+let spoken = null; // Tonprüfung zum Text im Eingabefeld
 let round = 0; // verwirft Antworten auf ein Gespräch, das inzwischen neu begonnen wurde
 
 export function initChat(tools) {
@@ -26,12 +27,16 @@ export function initChat(tools) {
       send();
     }
   });
+  // Ein geänderter Text passt nicht mehr zur Aufnahme.
+  $('chat-input').addEventListener('input', () => { spoken = null; });
   micButton($('chat-mic'), {
     mode: ui.mode,
+    query: () => '?free=1',
     onStatus: (text) => note(text),
     onInterim: (text) => { $('chat-input').value = text; },
-    onText: (text) => {
+    onText: (text, result) => {
       $('chat-input').value = text;
+      spoken = result?.comparison ?? null;
       note('Stimmt das so? Dann drück Enter.');
       $('chat-input').focus();
     },
@@ -59,10 +64,12 @@ function send() {
   const { $, el } = ui;
   const text = $('chat-input').value.trim();
   if (!text || $('chat-send').disabled) return;
-  const item = el('li', { className: 'card ich' }, el('p', { textContent: text }));
+  const item = el('li', { className: 'card ich' }, el('p', { textContent: text }), spoken && el('details', { className: 'pronunciation' },
+    el('summary', { textContent: ui.toneSummary(spoken) }), ...ui.spokenResult(spoken)));
   $('chat-log').append(item);
-  messages.push({ role: 'ich', text, item });
+  messages.push({ role: 'ich', text, item, spoken });
   $('chat-input').value = '';
+  spoken = null;
   ask();
 }
 
@@ -104,6 +111,7 @@ async function ask() {
       messages.pop();
       last.item.remove();
       $('chat-input').value = last.text;
+      spoken = last.spoken;
     } else {
       $('chat-form').hidden = true;
     }
