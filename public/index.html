@@ -99,12 +99,14 @@
         <p class="muted" id="voice-hint" hidden>Es ist keine chinesische Stimme installiert. Auf dem Mac findest du sie in den Systemeinstellungen unter Bedienungshilfen, Gesprochene Inhalte, Systemstimme.</p>
         <label>Spracherkennung <select id="speech-mode">
           <option value="browser">Im Browser</option>
+          <option value="diktat">Diktierprogramm (zum Beispiel Hex)</option>
           <option value="dienst">Eigener Dienst (OpenAI-kompatibel)</option>
         </select></label>
         <div id="speech-browser">
           <p class="muted" id="speech-where"></p>
           <button type="button" id="speech-install" hidden>Erkennung auf diesem Rechner installieren</button>
         </div>
+        <p class="muted" id="speech-dictation">Halte in einem Eingabefeld die Taste deines Diktierprogramms und sprich. Das Programm braucht ein Modell, das Chinesisch kann, und als Sprache Chinesisch. In Hex geht das mit Whisper, nicht mit Parakeet.</p>
         <div id="speech-service">
           <p class="muted">Zum Beispiel Ollama mit einem Modell, das Audio versteht. Die Aufnahme geht nur an diese Adresse.</p>
           <label>Adresse <input id="speech-url" type="url" autocomplete="off"></label>

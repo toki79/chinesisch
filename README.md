@@ -45,9 +45,10 @@ Ollama kann auch auf einem anderen Rechner im Heimnetz laufen. Starte es dort mi
 
 ## Hören und Sprechen
 
-Zum Vorlesen nutzt die App die chinesischen Stimmen deines Betriebssystems. Für die Spracherkennung gibt es zwei Wege:
+Zum Vorlesen nutzt die App die chinesischen Stimmen deines Betriebssystems. Für die Spracherkennung gibt es drei Wege:
 
 - **Im Browser** (voreingestellt): Chrome oder Safari. In Safari muss in den Systemeinstellungen Siri oder Diktieren eingeschaltet sein. Je nach Browser geht die Aufnahme zur Erkennung ins Internet. Die Einstellungen zeigen, ob die Erkennung auf deinem Rechner läuft.
+- **Diktierprogramm**: zum Beispiel Hex. Du diktierst direkt in die Eingabefelder. Nötig ist ein Modell, das Chinesisch kann, in Hex also Whisper statt Parakeet, mit Chinesisch als Sprache.
 - **Eigener Dienst**: jede OpenAI-kompatible Schnittstelle für Transkription, zum Beispiel Ollama mit `gemma4:e2b`.
 
 Das Nachsprechen prüft, ob deine Silben verstanden werden. Töne prüft die App noch nicht.

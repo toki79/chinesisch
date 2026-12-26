@@ -333,6 +333,8 @@ test('Eigener Dienst für die Spracherkennung', async () => {
   assert.equal(requests.at(-1).url, '/v1/audio/transcriptions');
   assert.match(requests.at(-1).body, /gemma4:e2b/);
   assert.equal((await send('text/plain')).status, 415);
+  assert.equal((await post('speech-settings', { mode: 'diktat' })).data.speech.mode, 'diktat');
+  assert.equal((await post('speech-settings', { mode: 'xyz' })).status, 400);
   assert.equal((await post('speech-settings', { mode: 'browser' })).data.speech.baseUrl, `${fakeUrl}/v1`);
 });
 

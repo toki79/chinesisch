@@ -43,6 +43,7 @@ export function showChat(settings) {
   const { $, el } = ui;
   const off = settings.active === 'ohne';
   $('chat-off').hidden = !off;
+  $('chat-mic').hidden = settings.speech.mode === 'diktat';
   $('chat').hidden = off;
   if (!$('topic').options.length) {
     $('topic').replaceChildren(...settings.topics.map((t) => el('option', { value: t.id, textContent: t.label })));

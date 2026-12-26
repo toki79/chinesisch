@@ -63,6 +63,7 @@ form p { margin: 0; }
 #words select { width: auto; padding: .3rem .5rem; font-size: .9rem; }
 .speech { margin-top: .5rem; }
 .speech button { padding: .3rem .7rem; font-size: .9rem; }
+.speech + input { margin-top: .75rem; }
 .speech + .hint { min-height: 0; margin-top: .5rem; }
 .recording { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .heard { color: var(--good); font-size: 1.3rem; }

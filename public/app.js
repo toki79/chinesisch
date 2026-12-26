@@ -73,23 +73,44 @@ function speechBar(sentence) {
   }
   if (sentence.id) {
     const b = el('button', { type: 'button', textContent: 'Nachsprechen' });
+    const compare = async (spoken) => {
+      try {
+        const { syllables, complete } = await api('compare', { sentenceId: sentence.id, spoken });
+        note.replaceChildren(
+          complete ? 'Gut verstanden! ' : 'Verstanden: ',
+          ...syllables.map((s) => el('span', { className: s.ok ? 'heard' : 'missed', title: s.pinyin, textContent: s.hanzi })),
+          complete ? '' : ` (gehört: ${spoken})`,
+          ' Die Töne werden noch nicht geprüft.',
+        );
+      } catch (error) {
+        fail(error.message);
+      }
+    };
+    if (settings.speech.mode === 'diktat') {
+      const field = el('input', { hidden: true, lang: 'zh-CN', autocomplete: 'off', placeholder: 'Hier hinein diktieren', ariaLabel: 'Nachgesprochener Satz' });
+      let timer;
+      field.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (!field.value.trim()) return;
+          compare(field.value);
+          field.select(); // der nächste Versuch ersetzt diesen
+        }, 400);
+      });
+      b.addEventListener('click', () => {
+        quiet();
+        field.hidden = false;
+        field.focus();
+        field.select();
+      });
+      bar.append(b);
+      return el('div', {}, bar, field, note);
+    }
     micButton(b, {
       mode: () => settings.speech.mode,
       onStart: () => note.replaceChildren('Sprich jetzt …'),
       onError: fail,
-      onText: async (spoken) => {
-        try {
-          const { syllables, complete } = await api('compare', { sentenceId: sentence.id, spoken });
-          note.replaceChildren(
-            complete ? 'Gut verstanden! ' : 'Verstanden: ',
-            ...syllables.map((s) => el('span', { className: s.ok ? 'heard' : 'missed', title: s.pinyin, textContent: s.hanzi })),
-            complete ? '' : ` (gehört: ${spoken})`,
-            ' Die Töne werden noch nicht geprüft.',
-          );
-        } catch (error) {
-          fail(error.message);
-        }
-      },
+      onText: compare,
     });
     bar.append(b);
   }
@@ -133,7 +154,7 @@ function renderTask() {
   } else {
     $('task').replaceChildren(el('p', { className: 'german', textContent: current.german[0] }));
   }
-  $('dictate').hidden = direction !== 'de-zh';
+  $('dictate').hidden = direction !== 'de-zh' || settings.speech.mode === 'diktat';
   $('answer-form').hidden = !current;
   $('answer-label').textContent = direction === 'zh-de' ? 'Deine deutsche Übersetzung' : 'Deine chinesische Übersetzung (Zeichen oder Pinyin)';
   $('answer').lang = direction === 'zh-de' ? 'de' : 'zh-CN';
@@ -256,7 +277,10 @@ $('answer-form').addEventListener('submit', (event) => {
   event.preventDefault();
   submit();
 });
-$('answer').addEventListener('input', () => { spoken = false; });
+$('answer').addEventListener('input', (event) => {
+  // Diktierprogramme fügen den ganzen Text auf einmal ein.
+  spoken = event.inputType === 'insertFromPaste' || (event.inputType === 'insertText' && event.data?.length > 1);
+});
 micButton($('dictate'), {
   mode: () => settings.speech.mode,
   onInterim: (text) => { $('answer').value = text; },
@@ -408,10 +432,11 @@ function renderSpeech() {
 }
 
 async function renderSpeechMode() {
-  const service = $('speech-mode').value === 'dienst';
-  $('speech-service').hidden = !service;
-  $('speech-browser').hidden = service;
-  if (service) return;
+  const mode = $('speech-mode').value;
+  $('speech-service').hidden = mode !== 'dienst';
+  $('speech-dictation').hidden = mode !== 'diktat';
+  $('speech-browser').hidden = mode !== 'browser';
+  if (mode !== 'browser') return;
   const local = await localRecognition();
   $('speech-where').textContent = local === 'available'
     ? 'Deine Aufnahmen werden auf diesem Rechner erkannt.'
@@ -447,6 +472,7 @@ $('speech-form').addEventListener('submit', async (event) => {
       mode: $('speech-mode').value, baseUrl: $('speech-url').value, model: $('speech-model').value, apiKey: $('speech-key').value,
     });
     renderSpeech();
+    renderTask(); // die Knöpfe hängen von der Einstellung ab
     message('speech-message', 'Gespeichert.');
   } catch (error) {
     message('speech-message', error.message, true);

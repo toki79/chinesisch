@@ -75,7 +75,7 @@ function saveSettings(db, userId, input) {
 }
 
 function saveSpeech(db, userId, input) {
-  pruefe(['browser', 'dienst'].includes(input.mode), 'Unbekannte Spracherkennung.');
+  pruefe(['browser', 'dienst', 'diktat'].includes(input.mode), 'Unbekannte Spracherkennung.');
   if (input.mode === 'dienst') saveRow(db, userId, speechRow(db, userId), input);
   db.prepare('UPDATE users SET speech = ? WHERE id = ?').run(input.mode, userId);
 }
