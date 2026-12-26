@@ -1,6 +1,6 @@
 {
   "name": "chinesisch",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Chinesisch lernen mit KI-Unterstützung",
   "private": true,
   "type": "module",

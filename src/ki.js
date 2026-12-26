@@ -76,6 +76,23 @@ export function parseJson(text) {
   }
 }
 
+// Nicht jedes Modell kennt jede Option. Vor allem die Mac-Fassungen (MLX) lehnen ein festes
+// Antwortformat mit Fehler 501 ab. Dann reicht das Schema, das schon in der Anweisung steht.
+async function ollamaChat(settings, body) {
+  try {
+    return await http(`${basis(settings)}/api/chat`, { method: 'POST', body });
+  } catch (error) {
+    const { format, think, ...rest } = body;
+    if (format && (error.status === 501 || /structured output/i.test(error.message))) {
+      return ollamaChat(settings, { ...rest, ...(think !== undefined && { think }) });
+    }
+    if (think !== undefined && /think/i.test(error.message)) {
+      return ollamaChat(settings, { ...rest, ...(format && { format }) });
+    }
+    throw error;
+  }
+}
+
 export async function askJson(settings, { system, prompt, schema }) {
   if (!settings.model) throw new KiFehler('Wähle zuerst in den Einstellungen ein Modell.');
   const messages = [
@@ -84,11 +101,9 @@ export async function askJson(settings, { system, prompt, schema }) {
   ];
   switch (settings.provider) {
     case 'ollama': {
-      const data = await http(`${basis(settings)}/api/chat`, {
-        method: 'POST',
-        body: { model: settings.model, messages, stream: false, format: schema, options: { temperature: 0 } },
-      });
-      return parseJson(data.message?.content);
+      // Langes Nachdenken bringt hier wenig und dauert auf kleinen Rechnern Minuten.
+      const body = { model: settings.model, messages, stream: false, think: false, format: schema, options: { temperature: 0 } };
+      return parseJson((await ollamaChat(settings, body)).message?.content);
     }
     case 'openai': {
       const url = `${basis(settings)}/chat/completions`;
@@ -198,6 +213,7 @@ export async function inventSentences(settings, { focus, allowed }) {
     system: `Du schreibst Übungssätze für deutschsprachige Chinesisch-Anfänger.
 Schreibe 8 kurze, natürliche und alltägliche chinesische Sätze (3 bis 9 Wörter) mit deutscher Übersetzung.
 Benutze ausschließlich Wörter aus "erlaubt". Verwende möglichst oft Wörter aus "ueben".
+Beispiel: {"saetze":[{"woerter":["我","喝","茶","。"],"deutsch":"Ich trinke Tee."}]}
 woerter: der Satz als Liste, jedes Wort genau so geschrieben wie in der Liste, Satzzeichen als eigene Einträge.
 deutsch: eine natürliche deutsche Übersetzung.`,
     prompt: JSON.stringify({ ueben: focus, erlaubt: allowed }),

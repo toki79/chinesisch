@@ -2,7 +2,8 @@ import { isWord, transaction } from './db.js';
 import { containsHanzi, normalizeChinese, normalizeGerman, normalizePinyin } from './text.js';
 
 export const RICHTUNGEN = ['zh-de', 'de-zh'];
-const PAUSE = 5; // ein Satz kommt möglichst erst nach so vielen anderen wieder
+const PAUSE = 5; // ein Satz kommt möglichst erst nach so vielen anderen wieder ...
+const PAUSE_ENDET = 60 * 60_000; // ... außer die letzte Übung ist über eine Stunde her
 const ABSTAENDE = [0, 1, 3, 7, 16, 35, 90]; // Tage bis zur nächsten Wiederholung, je Stufe
 const BEKANNT_AB = 3; // ab dieser Stufe gilt ein Wort als bekannt
 const KURZ = 10 * 60_000; // unsichere Wörter kommen nach zehn Minuten wieder
@@ -16,6 +17,7 @@ const startOfDay = (now, days = 0) => {
 };
 // Ab einem Tag zählt der Kalendertag, damit abends Gelerntes schon am Morgen fällig ist.
 const dueAfter = (box, now) => (box === 0 ? new Date(now.getTime() + KURZ) : startOfDay(now, ABSTAENDE[box])).toISOString();
+const sqlTime = (date) => date.toISOString().slice(0, 19).replace('T', ' ');
 const statusFor = (box) => (box >= BEKANNT_AB ? 'bekannt' : 'lernen');
 
 export function sentenceWithWords(db, userId, id) {
@@ -52,8 +54,8 @@ export function nextSentence(db, userId, { free = false, now = new Date(), rando
   const nowIso = now.toISOString();
   const counts = new Map(db.prepare('SELECT sentence_id, count(*) AS n FROM attempts WHERE user_id = ? GROUP BY sentence_id')
     .all(userId).map((r) => [r.sentence_id, r.n]));
-  const recent = new Set(db.prepare('SELECT sentence_id FROM attempts WHERE user_id = ? ORDER BY id DESC LIMIT ?')
-    .all(userId, PAUSE).map((r) => r.sentence_id));
+  const recent = new Set(db.prepare('SELECT sentence_id FROM attempts WHERE user_id = ? AND created_at > ? ORDER BY id DESC LIMIT ?')
+    .all(userId, sqlTime(new Date(now.getTime() - PAUSE_ENDET)), PAUSE).map((r) => r.sentence_id));
   const all = db.prepare('SELECT id, tokens FROM sentences WHERE user_id IS NULL OR user_id = ?').all(userId).map((s) => {
     const words = [...new Set(JSON.parse(s.tokens).filter(isWord))];
     return {
@@ -159,9 +161,9 @@ function writeAttempt(db, userId, sentence, {
     });
   }
   const { lastInsertRowid } = db.prepare(`INSERT INTO attempts
-      (user_id, sentence_id, direction, answer, verdict, judged_by, feedback, words_before)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(userId, sentence.id, direction, answer, verdict, judgedBy, feedback, JSON.stringify(before));
+      (user_id, sentence_id, direction, answer, verdict, judged_by, feedback, words_before, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(userId, sentence.id, direction, answer, verdict, judgedBy, feedback, JSON.stringify(before), sqlTime(now));
   return Number(lastInsertRowid);
 }
 
@@ -226,6 +228,20 @@ export function stats(db, userId, now = new Date()) {
   };
 }
 
+// Teilt Text in bekannte Wörter, möglichst wenige und damit lange. null, wenn etwas übrig bleibt.
+function splitWords(text, isKnown) {
+  const best = Array(text.length + 1).fill(null);
+  best[0] = [];
+  for (let end = 1; end <= text.length; end += 1) {
+    for (let start = 0; start < end; start += 1) {
+      if (!best[start] || (best[end] && best[end].length <= best[start].length + 1)) continue;
+      const part = text.slice(start, end);
+      if (isKnown(part) || (end - start === 1 && !isWord(part))) best[end] = [...best[start], part];
+    }
+  }
+  return best[text.length];
+}
+
 export function addAiSentences(db, userId, items) {
   const exists = db.prepare('SELECT 1 FROM words WHERE hanzi = ?');
   const duplicate = db.prepare('SELECT 1 FROM sentences WHERE hanzi = ? AND (user_id IS NULL OR user_id = ?)');
@@ -233,8 +249,13 @@ export function addAiSentences(db, userId, items) {
   let added = 0;
   transaction(db, () => {
     for (const item of items) {
-      if (!Array.isArray(item?.woerter) || typeof item.deutsch !== 'string' || !item.deutsch.trim()) continue;
-      const tokens = item.woerter.map((t) => String(t).trim()).filter(Boolean);
+      if (!item?.woerter || typeof item.deutsch !== 'string' || !item.deutsch.trim()) continue;
+      // Kleine Modelle trennen Wörter oft anders als die Liste, etwa „不是“ statt „不“ und „是“.
+      const isKnown = (w) => !!exists.get(w);
+      const tokens = [item.woerter].flat().flatMap((t) => {
+        const text = String(t).replace(/\s+/g, '');
+        return isKnown(text) ? [text] : splitWords(text, isKnown) ?? [text];
+      });
       const words = tokens.filter(isWord);
       const hanzi = tokens.join('');
       // Modelle halten sich nicht immer an die Vorgabe: Sätze mit fremden Wörtern verwerfen.

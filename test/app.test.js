@@ -179,8 +179,13 @@ test('KI-Sätze mit fremden Wörtern oder Dubletten werden verworfen', () => {
     { woerter: ['我', '喝', '啤酒', '。'], deutsch: 'Ich trinke Bier.' },
     { woerter: ['我', '喝', '茶', '。'], deutsch: 'Ich trinke Tee.' },
     { woerter: 'kaputt', deutsch: 'x' }, null,
+    { woerter: ['他', '不是', '医生', '。'], deutsch: 'Er ist kein Arzt.' },
+    { woerter: '她喝牛奶。', deutsch: 'Sie trinkt Milch.' },
   ]);
-  assert.equal(added, 1);
+  assert.equal(added, 3);
+  const tokens = (h) => JSON.parse(own.prepare('SELECT tokens FROM sentences WHERE hanzi = ?').get(h).tokens);
+  assert.deepEqual(tokens('他不是医生。'), ['他', '不', '是', '医生', '。']);
+  assert.deepEqual(tokens('她喝牛奶。'), ['她', '喝', '牛奶', '。']);
   const row = own.prepare('SELECT id, user_id FROM sentences WHERE hanzi = ?').get('我喝牛奶。');
   assert.equal(row.user_id, 1);
   assert.equal(sentenceWithWords(own, 2, row.id), null);
@@ -218,6 +223,20 @@ test('Ollama: Modelle laden, bewerten, Fehler melden', async () => {
   const failed = await post('answer', { sentenceId: s.id, direction: 'zh-de', answer: 'Ich trinke Wasser' });
   assert.equal(failed.data.verdict, 'offen');
   assert.match(failed.data.error, /model not found/);
+});
+
+test('Ollama-Modell ohne festes Antwortformat und ohne Denkschalter', async () => {
+  await post('settings', { provider: 'ollama', baseUrl: fakeUrl, model: 'mlx' });
+  const start = requests.length;
+  reply = (_req, body) => {
+    if (body.format) return [501, { error: 'structured output is unavailable' }];
+    if ('think' in body) return [400, { error: '"mlx" does not support thinking' }];
+    return [200, { message: { content: 'Gern:\n```json\n{"saetze":[{"woerter":["她","喝","水","。"],"deutsch":"Sie trinkt Wasser."}]}\n```' } }];
+  };
+  const { status, data } = await post('sentences', {});
+  assert.equal(status, 200, data.error);
+  assert.deepEqual(data, { added: 1, received: 1 });
+  assert.equal(requests.length - start, 3);
 });
 
 test('OpenAI-kompatibel: Schlüssel wird benutzt, aber nie ausgeliefert, und gilt nur für seine Adresse', async () => {
