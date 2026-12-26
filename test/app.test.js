@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { isWord, openDb, parseSentences } from '../src/db.js';
 import { parseJson } from '../src/ki.js';
-import { addAiSentences, checkLocally, listWords, nextSentence, recordAttempt, sentenceWithWords, stats } from '../src/lernen.js';
+import { addAiSentences, checkLocally, listWords, nextSentence, overrideAttempt, recordAttempt, sentenceWithWords, setNewPerDay, setWordStatus, stats } from '../src/lernen.js';
 import { normalizePinyin } from '../src/text.js';
 import { createApp } from '../src/server.js';
 
@@ -59,36 +63,113 @@ test('Vergleich ohne KI', () => {
   assert.equal(normalizePinyin("nǚ'ér"), normalizePinyin('nv3 er2'));
 });
 
-test('Lernstand: dreimal richtig wird bekannt, ein Fehler setzt zurück, Benutzer bleiben getrennt', () => {
+const T0 = new Date(2026, 11, 26, 20, 0);
+const day = (n, hour = 9) => new Date(2026, 11, 26 + n, hour, 0);
+const word = (own, h, user = 1) => listWords(own, user).find((w) => w.hanzi === h);
+
+test('Wiederholung: Abstände wachsen, Fehler werfen zurück, Benutzer bleiben getrennt', () => {
   const own = openDb(':memory:');
   own.exec("INSERT INTO users (id, name) VALUES (2, 'Zwei')");
-  const s = byHanzi(own, '我喝茶。');
-  const status = (h, user = 1) => listWords(own, user).find((w) => w.hanzi === h).status;
-  const attempt = (verdict, wrongWords) => recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict, judgedBy: 'ki', wrongWords });
-  attempt('richtig');
-  assert.equal(status('茶'), 'lernen');
-  attempt('richtig');
-  attempt('richtig');
-  assert.equal(status('茶'), 'bekannt');
-  attempt('fast', ['茶']);
-  assert.equal(status('茶'), 'lernen');
-  assert.equal(status('喝'), 'bekannt');
-  assert.equal(status('茶', 2), 'neu');
-  assert.deepEqual(stats(own, 2), { total: 300, learning: 0, known: 0, today: 0 });
-  assert.equal(stats(own, 1).today, 4);
+  const attempt = (now, verdict, wrongWords) =>
+    recordAttempt(own, 1, byHanzi(own, '我喝茶。'), { direction: 'zh-de', answer: 'x', verdict, judgedBy: 'ki', wrongWords, now });
+  attempt(T0, 'richtig');
+  assert.equal(word(own, '茶').due, day(1, 0).toISOString());
+  attempt(new Date(T0.getTime() + 60_000), 'richtig'); // vor der Zeit: rückt nicht vor
+  assert.equal(word(own, '茶').due, day(1, 0).toISOString());
+  attempt(day(1), 'richtig');
+  assert.equal(word(own, '茶').due, day(4, 0).toISOString());
+  assert.equal(word(own, '茶').status, 'lernen');
+  attempt(day(4), 'richtig');
+  assert.equal(word(own, '茶').due, day(11, 0).toISOString());
+  assert.equal(word(own, '茶').status, 'bekannt');
+  attempt(day(11), 'fast', ['茶']);
+  assert.equal(word(own, '茶').status, 'lernen');
+  assert.equal(word(own, '茶').due, new Date(day(11).getTime() + 600_000).toISOString());
+  assert.equal(word(own, '喝').due, day(27, 0).toISOString());
+  assert.equal(word(own, '茶', 2).status, 'neu');
+  assert.equal(stats(own, 2).learning, 0);
 });
 
-test('Satzauswahl: leicht anfangen, nicht sofort wiederholen, Fehler kommen zurück', () => {
+test('Nachgeschlagene Wörter gelten nicht als gewusst', () => {
   const own = openDb(':memory:');
-  const first = nextSentence(own, 1, 'zh-de');
-  assert.equal(first.tokens.filter((t) => t.id).length, 1);
-  recordAttempt(own, 1, first, { direction: 'zh-de', answer: '', verdict: 'falsch', judgedBy: 'aufgedeckt' });
-  for (let i = 0; i < 5; i += 1) {
-    const s = nextSentence(own, 1, 'zh-de');
-    assert.notEqual(s.id, first.id);
-    recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'richtig', judgedBy: 'ki' });
+  recordAttempt(own, 1, byHanzi(own, '我喝茶。'), { direction: 'zh-de', answer: 'x', verdict: 'richtig', judgedBy: 'ki', helpWords: ['茶'], now: T0 });
+  assert.equal(word(own, '茶').due, new Date(T0.getTime() + 600_000).toISOString());
+  assert.equal(word(own, '喝').due, day(1, 0).toISOString());
+});
+
+test('Tagesablauf: Tagesziel, Fertig, Weiterüben, am nächsten Tag zuerst Wiederholung', () => {
+  const own = openDb(':memory:');
+  const play = (now, options = {}) => {
+    const s = nextSentence(own, 1, { now, ...options });
+    if (s) recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'richtig', judgedBy: 'ki', now });
+    return s;
+  };
+  let rounds = 0;
+  while (play(T0)) assert.ok((rounds += 1) < 50, 'kein Ende');
+  assert.equal(stats(own, 1, T0).newToday, 5);
+  const extra = play(T0, { free: true });
+  assert.ok(extra.tokens.filter((t) => t.id).every((t) => t.status !== 'neu'));
+  const review = nextSentence(own, 1, { now: day(1) });
+  assert.ok(review.tokens.filter((t) => t.id).every((t) => t.status !== 'neu'));
+  setNewPerDay(own, 1, 0);
+  while (play(day(1))) assert.ok((rounds += 1) < 100, 'kein Ende');
+  assert.equal(stats(own, 1, day(1)).newToday, 0);
+});
+
+test('Zwei Monate Lernen bringen alle 300 Wörter ein, ohne dass der Ablauf hängen bleibt', () => {
+  const own = openDb(':memory:');
+  let max = 0;
+  for (let d = 0; d < 75; d += 1) {
+    let n = 0;
+    for (;;) {
+      const s = nextSentence(own, 1, { now: day(d) });
+      if (!s) break;
+      recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'richtig', judgedBy: 'ki', now: day(d) });
+      assert.ok((n += 1) < 200, `Tag ${d} endet nicht`);
+    }
+    max = Math.max(max, n);
   }
-  assert.equal(nextSentence(own, 1, 'zh-de').id, first.id);
+  const s = stats(own, 1, day(75));
+  assert.equal(s.known + s.learning, 300);
+  assert.ok(max < 60, `${max} Sätze an einem Tag`);
+});
+
+test('Viele unsichere Wörter bremsen neue', () => {
+  const own = openDb(':memory:');
+  for (const w of listWords(own, 1).slice(0, 10)) setWordStatus(own, 1, w.id, 'lernen', day(3));
+  assert.equal(nextSentence(own, 1, { now: T0 }), null);
+});
+
+test('Bewertung ändern stellt den alten Lernstand her', () => {
+  const own = openDb(':memory:');
+  const s = byHanzi(own, '我喝茶。');
+  recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'richtig', judgedBy: 'ki', now: T0 });
+  const id = recordAttempt(own, 1, s, { direction: 'zh-de', answer: 'x', verdict: 'falsch', judgedBy: 'ki', wrongWords: ['茶'], now: day(1) });
+  assert.equal(word(own, '茶').wrong, 1);
+  assert.ok(overrideAttempt(own, 1, id, 'richtig', day(1)));
+  assert.equal(word(own, '茶').wrong, 0);
+  assert.equal(word(own, '茶').due, day(4, 0).toISOString());
+  assert.equal(own.prepare('SELECT count(*) AS n FROM attempts').get().n, 2);
+  assert.equal(overrideAttempt(own, 1, id - 1, 'falsch'), null);
+});
+
+test('Datenbank aus Version 1 behält den Lernstand', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'chinesisch-'));
+  try {
+    const file = join(dir, 'alt.sqlite');
+    const old = new DatabaseSync(file);
+    old.exec(readFileSync(new URL('./version1.sql', import.meta.url), 'utf8'));
+    old.close();
+    const own = openDb(file);
+    assert.equal(word(own, '茶').status, 'bekannt');
+    assert.ok(word(own, '茶').due > new Date().toISOString());
+    assert.equal(word(own, '喝').status, 'lernen');
+    assert.equal(stats(own, 1).due, 1);
+    own.close();
+    openDb(file).close(); // zweiter Start ändert nichts mehr
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });
 
 test('KI-Sätze mit fremden Wörtern oder Dubletten werden verworfen', () => {
@@ -129,6 +210,8 @@ test('Ollama: Modelle laden, bewerten, Fehler melden', async () => {
   const { data } = await post('answer', { sentenceId: s.id, direction: 'zh-de', answer: 'Ich trinke Wasser' });
   assert.equal(data.verdict, 'fast');
   assert.deepEqual(data.wrongWords, ['茶']);
+  const changed = await post('override', { attemptId: data.attemptId, verdict: 'richtig' });
+  assert.equal(changed.status, 200);
   assert.equal(requests.at(-1).url, '/api/chat');
   assert.equal(requests.at(-1).body.format.type, 'object');
   reply = () => [404, { error: 'model not found' }];
@@ -167,6 +250,12 @@ test('Claude: Anfrage und Antwort über das SDK', async () => {
   } finally {
     delete process.env.ANTHROPIC_BASE_URL;
   }
+});
+
+test('Lernziel nimmt nur sinnvolle Zahlen', async () => {
+  assert.equal((await post('goal', { newPerDay: 8 })).data.stats.newPerDay, 8);
+  assert.equal((await post('goal', { newPerDay: -1 })).status, 400);
+  assert.equal((await post('goal', { newPerDay: null })).status, 400);
 });
 
 test('Fremde Webseiten kommen nicht an die App', async () => {

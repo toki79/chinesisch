@@ -64,6 +64,7 @@ const solution = (sentence, direction) => (direction === 'zh-de' ? sentence.germ
 
 async function answer(db, userId, input) {
   pruefe(lernen.RICHTUNGEN.includes(input.direction), 'Unbekannte Richtung.');
+  const helpWords = Array.isArray(input.helpWords) ? input.helpWords.map(String) : [];
   const sentence = lernen.sentenceWithWords(db, userId, Number(input.sentenceId));
   pruefe(sentence, 'Diesen Satz gibt es nicht.', 404);
   const text = String(input.answer ?? '').trim().slice(0, 500);
@@ -89,11 +90,11 @@ async function answer(db, userId, input) {
       result ??= { verdict: 'offen' };
     }
   }
-  if (result.verdict !== 'offen') {
-    lernen.recordAttempt(db, userId, sentence, { ...result, direction: input.direction, answer: text });
-  }
+  const attemptId = result.verdict === 'offen' ? null
+    : lernen.recordAttempt(db, userId, sentence, { ...result, helpWords, direction: input.direction, answer: text });
   return {
     ...result,
+    attemptId,
     solutions: solution(sentence, input.direction),
     sentence: lernen.sentenceWithWords(db, userId, sentence.id),
     stats: lernen.stats(db, userId),
@@ -140,9 +141,23 @@ export function createApp(db) {
     'GET /api/next': (user, _req, url) => {
       const direction = url.searchParams.get('direction');
       pruefe(lernen.RICHTUNGEN.includes(direction), 'Unbekannte Richtung.');
-      return { sentence: lernen.nextSentence(db, user, direction) };
+      const sentence = lernen.nextSentence(db, user, { free: url.searchParams.get('free') === '1' });
+      return { sentence, stats: lernen.stats(db, user) };
     },
     'POST /api/answer': async (user, req) => answer(db, user, await readJson(req)),
+    'POST /api/override': async (user, req) => {
+      const { attemptId, verdict } = await readJson(req);
+      pruefe(['richtig', 'falsch'].includes(verdict), 'Unbekanntes Urteil.');
+      const changed = lernen.overrideAttempt(db, user, Number(attemptId), verdict);
+      pruefe(changed, 'Nur die letzte Bewertung lässt sich ändern.', 409);
+      return { attemptId: changed.id, stats: lernen.stats(db, user) };
+    },
+    'POST /api/goal': async (user, req) => {
+      const { newPerDay } = await readJson(req);
+      pruefe(Number.isInteger(newPerDay) && newPerDay >= 0 && newPerDay <= 50, 'Bitte eine Zahl von 0 bis 50 eingeben.');
+      lernen.setNewPerDay(db, user, newPerDay);
+      return { stats: lernen.stats(db, user) };
+    },
     'GET /api/words': (user) => ({ words: lernen.listWords(db, user) }),
     'POST /api/word-status': async (user, req) => {
       const { id, status } = await readJson(req);

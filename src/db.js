@@ -62,6 +62,24 @@ CREATE TABLE IF NOT EXISTS attempts (
 CREATE INDEX IF NOT EXISTS attempts_user ON attempts (user_id, id);
 `;
 
+// Jede Stufe hebt eine vorhandene Datenbank auf den nächsten Stand. Nie ändern, nur ergänzen.
+const MIGRATIONS = [
+  // 1: Wiederholung in Abständen, neue Wörter pro Tag, korrigierbare Bewertungen
+  `ALTER TABLE users ADD COLUMN new_per_day INTEGER NOT NULL DEFAULT 5;
+   ALTER TABLE user_words ADD COLUMN box INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE user_words ADD COLUMN due_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z';
+   ALTER TABLE user_words ADD COLUMN introduced_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z';
+   ALTER TABLE attempts ADD COLUMN words_before TEXT;
+   UPDATE user_words SET box = 3, due_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+7 days') WHERE status = 'bekannt';`,
+];
+
+function migrate(db) {
+  const { user_version: version } = db.prepare('PRAGMA user_version').get();
+  for (let i = version; i < MIGRATIONS.length; i += 1) {
+    transaction(db, () => db.exec(`${MIGRATIONS[i]}; PRAGMA user_version = ${i + 1}`));
+  }
+}
+
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
@@ -69,6 +87,7 @@ export function openDb(path) {
   if (path !== ':memory:') chmodSync(path, 0o600);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  migrate(db);
   transaction(db, () => {
     db.exec("INSERT OR IGNORE INTO users (id, name) VALUES (1, 'Ich')");
     loadWords(db);

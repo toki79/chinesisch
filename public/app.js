@@ -30,14 +30,26 @@ let direction = store.get('direction', 'zh-de');
 let current = null;
 let answered = false;
 let settings = null;
+let free = false; // nach dem Tagesziel weiterüben
+const looked = new Set(); // nachgeschlagene Wörter im aktuellen Satz
 
+let lastStats = null;
 function showStats(s) {
-  $('stats').textContent = `${s.known} bekannt · ${s.learning} in Arbeit · ${s.total} Wörter · heute ${s.today} Sätze`;
+  lastStats = s;
+  $('stats').textContent = `${s.due} fällig · heute ${s.newToday} von ${s.newPerDay} neu · ${s.known} von ${s.total} bekannt`;
 }
 
 // --- Üben ---
 
-function sentenceView(sentence) {
+const zeit = new Intl.DateTimeFormat('de', { hour: '2-digit', minute: '2-digit' });
+const tag = new Intl.DateTimeFormat('de', { day: 'numeric', month: 'long' });
+function wann(iso) {
+  const date = new Date(iso);
+  if (date <= new Date()) return 'jetzt';
+  return date.toDateString() === new Date().toDateString() ? `${zeit.format(date)} Uhr` : tag.format(date);
+}
+
+function sentenceView(sentence, onLook) {
   const hint = el('p', { className: 'hint', textContent: 'Tippe auf ein Wort, um seine Bedeutung zu sehen.' });
   const row = el('div', { className: 'sentence', lang: 'zh-CN' });
   for (const t of sentence.tokens) {
@@ -52,6 +64,7 @@ function sentenceView(sentence) {
       row.querySelector('.active')?.classList.remove('active');
       button.classList.add('active');
       hint.textContent = `${t.hanzi} (${t.pinyin}): ${t.german}`;
+      onLook?.(t.hanzi);
     });
     row.append(button);
   }
@@ -60,12 +73,20 @@ function sentenceView(sentence) {
 
 function renderTask() {
   if (!current) {
-    $('task').replaceChildren(el('p', { textContent: 'Gerade gibt es keinen passenden Satz.' }));
+    const more = el('button', { type: 'button', textContent: 'Trotzdem weiterüben' });
+    more.addEventListener('click', () => { free = true; next(); });
+    const s = lastStats;
+    $('task').replaceChildren(
+      el('p', { className: 'german', textContent: 'Für jetzt bist du fertig!' }),
+      el('p', { className: 'muted', textContent: s.nextDue ? `Die nächste Wiederholung kommt: ${wann(s.nextDue)}.` : 'Erhöhe in den Einstellungen die Zahl neuer Wörter, um anzufangen.' }),
+      s.known + s.learning > 0 ? more : '',
+    );
   } else if (direction === 'zh-de') {
-    $('task').replaceChildren(sentenceView(current));
+    $('task').replaceChildren(sentenceView(current, (word) => { if (!answered) looked.add(word); }));
   } else {
     $('task').replaceChildren(el('p', { className: 'german', textContent: current.german[0] }));
   }
+  $('answer-form').hidden = !current;
   $('answer-label').textContent = direction === 'zh-de' ? 'Deine deutsche Übersetzung' : 'Deine chinesische Übersetzung (Zeichen oder Pinyin)';
   $('answer').lang = direction === 'zh-de' ? 'de' : 'zh-CN';
   for (const b of document.querySelectorAll('[data-direction]')) {
@@ -81,12 +102,15 @@ function showError(message) {
 
 async function next() {
   try {
-    current = (await api(`next?direction=${direction}`)).sentence;
+    const data = await api(`next?direction=${direction}${free ? '&free=1' : ''}`);
+    current = data.sentence;
+    showStats(data.stats);
   } catch (error) {
     showError(error.message);
     return;
   }
   answered = false;
+  looked.clear();
   $('result').hidden = true;
   $('answer').value = '';
   $('answer').readOnly = false;
@@ -96,6 +120,24 @@ async function next() {
 }
 
 const URTEIL = { richtig: 'Richtig!', fast: 'Fast richtig', falsch: 'Noch nicht richtig', offen: 'Vergleiche selbst' };
+
+function overrideButton(result) {
+  const verdict = result.verdict === 'richtig' ? 'falsch' : 'richtig';
+  const b = el('button', { type: 'button', textContent: verdict === 'richtig' ? 'Doch richtig' : 'Doch falsch' });
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      showStats((await api('override', { attemptId: result.attemptId, verdict })).stats);
+      $('result').className = `card result ${verdict}`;
+      $('result').querySelector('.verdict').textContent = `Von dir geändert: ${verdict}`;
+      b.previousSibling.focus();
+      b.remove();
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+  return b;
+}
 
 function showResult(result) {
   const self = result.verdict === 'offen';
@@ -113,6 +155,7 @@ function showResult(result) {
     const b = el('button', { type: 'button', className: 'primary', textContent: 'Weiter' });
     b.addEventListener('click', next);
     actions.append(b);
+    if (result.judgedBy === 'ki') actions.append(overrideButton(result));
   }
   box.replaceChildren(...[
     el('p', { className: 'verdict', textContent: revealed ? 'Das ist die Lösung' : URTEIL[result.verdict] }),
@@ -137,7 +180,7 @@ async function submit(extra = {}) {
   buttons.forEach((b) => { b.disabled = true; });
   $('check').textContent = 'Wird geprüft …';
   try {
-    const result = await api('answer', { sentenceId: current.id, direction, answer: $('answer').value, ...extra });
+    const result = await api('answer', { sentenceId: current.id, direction, answer: $('answer').value, helpWords: [...looked], ...extra });
     answered = result.verdict !== 'offen';
     $('answer').readOnly = true;
     $('answer-form').querySelector('.actions').hidden = true;
@@ -196,7 +239,8 @@ function renderWords() {
     select.addEventListener('change', async () => {
       try {
         showStats((await api('word-status', { id: w.id, status: select.value })).stats);
-        w.status = select.value;
+        words = (await api('words')).words;
+        renderWords();
       } catch (error) {
         select.value = w.status;
         $('word-count').textContent = error.message;
@@ -205,7 +249,7 @@ function renderWords() {
     return el('li', { title: `${w.correct}-mal richtig, ${w.wrong}-mal falsch` },
       el('span', { className: 'zh', lang: 'zh-CN', textContent: w.hanzi }),
       el('span', { className: 'py', textContent: w.pinyin }),
-      el('span', { className: 'de', textContent: w.german }), select);
+      el('span', { className: 'de' }, w.german, w.due ? el('span', { className: 'due', textContent: ` · Wiederholung: ${wann(w.due)}` }) : null), select);
   }));
 }
 $('search').addEventListener('input', renderWords);
@@ -290,6 +334,16 @@ $('invent').addEventListener('click', async () => {
   }
 });
 
+$('goal-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    showStats((await api('goal', { newPerDay: $('new-per-day').valueAsNumber })).stats);
+    message('goal-message', 'Gespeichert.');
+  } catch (error) {
+    message('goal-message', error.message, true);
+  }
+});
+
 // --- Start ---
 
 async function route() {
@@ -318,6 +372,7 @@ try {
   settings = state.settings;
   showStats(state.stats);
   renderSettings();
+  $('new-per-day').value = state.stats.newPerDay;
 } catch (error) {
   $('stats').textContent = error.message;
 }

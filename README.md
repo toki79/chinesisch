@@ -19,9 +19,10 @@ npm start
 
 - Sätze in beide Richtungen übersetzen, Pinyin lässt sich ausblenden
 - 300 Wörter und 172 Übungssätze für HSK 1
-- Neue Sätze bringen möglichst wenige unbekannte Wörter auf einmal, falsche kommen bald wieder
-- Jedes Wort ist „neu“, „lerne ich“ oder „bekannt“
-- Eine KI bewertet Antworten, die von der Musterlösung abweichen, und erfindet auf Wunsch neue Sätze
+- Richtig gewusste Wörter kommen nach 1, 3, 7, 16, 35 und 90 Tagen wieder, falsche nach zehn Minuten
+- Wer die Bedeutung eines Wortes nachschlägt, bekommt es ebenfalls bald wieder
+- Neue Wörter kommen dosiert dazu, voreingestellt sind fünf pro Tag. Bei zehn unsicheren Wörtern wartet die App mit neuen
+- Eine KI bewertet Antworten, die von der Musterlösung abweichen, und erfindet auf Wunsch neue Sätze. Liegt sie daneben, änderst du das Urteil
 
 Ohne KI vergleichst du solche Antworten selbst mit der Musterlösung.
 
@@ -36,6 +37,12 @@ Unter „Einstellungen“ stehen zur Wahl:
 | Claude | Zugangsschlüssel von Anthropic |
 
 Kleine lokale Modelle bewerten manchmal falsch. Bei einem Cloud-Anbieter werden deine Antworten zur Bewertung dorthin geschickt.
+
+Ollama kann auch auf einem anderen Rechner im Heimnetz laufen. Starte es dort mit `OLLAMA_HOST=0.0.0.0` und trage in der App `http://<IP-Adresse>:11434` ein. Ollama fragt nach keinem Passwort, gib den Port also nicht ins Internet frei.
+
+## Aktualisieren
+
+App beenden, dann `git pull`, `npm install` und `npm start`. Der Lernstand bleibt erhalten.
 
 ## Wo liegen die Daten?
 

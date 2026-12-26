@@ -40,7 +40,7 @@
 
     <section id="woerter" aria-label="Wortschatz" hidden>
       <h1>Wortschatz HSK 1</h1>
-      <p class="muted">Dreimal hintereinander richtig macht ein Wort „bekannt“. Du kannst den Stand auch selbst ändern.</p>
+      <p class="muted">Richtig gewusste Wörter kommen nach 1, 3, 7, 16, 35 und 90 Tagen wieder. Sitzt ein Wort dreimal zum fälligen Termin, gilt es als bekannt. Du kannst den Stand auch selbst ändern.</p>
       <div class="bar">
         <input type="search" id="search" placeholder="Zeichen, Pinyin oder Deutsch" aria-label="Wörter suchen">
         <select id="filter" aria-label="Nach Stand filtern">
@@ -55,6 +55,13 @@
     </section>
 
     <section id="einstellungen" aria-label="Einstellungen" hidden>
+      <h1>Lernziel</h1>
+      <form id="goal-form" class="card">
+        <label>Neue Wörter pro Tag <input id="new-per-day" type="number" min="0" max="50" step="1" required></label>
+        <p class="muted">Wenn viele Wörter noch unsicher sind, wartet die App mit neuen.</p>
+        <div class="actions"><button>Speichern</button></div>
+        <p id="goal-message" role="status"></p>
+      </form>
       <h1>KI-Anbieter</h1>
       <p class="muted">Die KI bewertet Übersetzungen, die von der Musterlösung abweichen, und erfindet neue Sätze. Bei einem Cloud-Anbieter gehen dafür deine Antworten dorthin.</p>
       <form id="settings-form" class="card">
