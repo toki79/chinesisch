@@ -22,10 +22,10 @@
     <section id="ueben" aria-label="Üben">
       <div class="bar">
         <div class="switch" role="group" aria-label="Richtung">
+          <button type="button" data-direction="mix">Gemischt</button>
           <button type="button" data-direction="zh-de">Chinesisch → Deutsch</button>
           <button type="button" data-direction="de-zh">Deutsch → Chinesisch</button>
         </div>
-        <label class="check"><input type="checkbox" id="show-pinyin"> Pinyin zeigen</label>
       </div>
       <article class="card" id="task" aria-live="polite"></article>
       <form id="answer-form">
@@ -65,14 +65,21 @@
 
     <section id="woerter" aria-label="Wortschatz" hidden>
       <h1>Wortschatz HSK 1</h1>
-      <p class="muted">Weißt du ein neues Wort auf Anhieb, gilt es gleich als bekannt. Sonst kommt es nach 1, 3, 7, 16, 35 und 90 Tagen wieder, bis es sitzt. Du kannst den Stand auch selbst ändern.</p>
+      <p class="muted">Lesen und Sagen zählen getrennt. Weißt du ein neues Wort auf Anhieb, gilt es gleich als bekannt. Sonst kommt es nach 1, 3, 7, 16, 35 und 90 Tagen wieder, bis es sitzt. Beim gemischten Üben kommt ein Wort erst dann zum Sagen, wenn du es lesen kannst. Du kannst den Stand auch selbst ändern.</p>
       <div class="bar">
         <input type="search" id="search" placeholder="Zeichen, Pinyin oder Deutsch" aria-label="Wörter suchen">
         <select id="filter" aria-label="Nach Stand filtern">
           <option value="">Alle</option>
-          <option value="neu">Neu</option>
-          <option value="lernen">Lerne ich</option>
-          <option value="bekannt">Bekannt</option>
+          <optgroup label="Lesen">
+            <option value="status neu">Lesen: neu</option>
+            <option value="status lernen">Lesen: lerne ich</option>
+            <option value="status bekannt">Lesen: bekannt</option>
+          </optgroup>
+          <optgroup label="Sagen">
+            <option value="say neu">Sagen: neu</option>
+            <option value="say lernen">Sagen: lerne ich</option>
+            <option value="say bekannt">Sagen: bekannt</option>
+          </optgroup>
         </select>
       </div>
       <p id="word-count" class="muted" aria-live="polite"></p>

@@ -29,7 +29,8 @@ const store = {
   set: (key, value) => localStorage.setItem(key, value),
 };
 
-let direction = store.get('direction', 'zh-de');
+let mode = store.get('mode', 'mix'); // gewählt: gemischt oder eine feste Richtung
+let direction = 'zh-de'; // Richtung des aktuellen Satzes
 let current = null;
 let answered = false; // gewertet
 let spoken = false; // Antwort kommt unverändert aus der Spracherkennung
@@ -42,7 +43,7 @@ const looked = new Set(); // nachgeschlagene Wörter im aktuellen Satz
 let lastStats = null;
 function showStats(s) {
   lastStats = s;
-  $('stats').textContent = `${s.due} fällig · heute ${s.newToday} neu · ${s.known} von ${s.total} bekannt`;
+  $('stats').textContent = `${s.due} fällig · heute ${s.newToday} neu · ${s.known} lesen, ${s.canSay} sagen (von ${s.total})`;
 }
 
 // --- Üben ---
@@ -160,22 +161,29 @@ function speechBar(sentence) {
   return el('div', {}, bar, note);
 }
 
-function sentenceView(sentence, onLook) {
-  const hint = el('p', { className: 'hint', textContent: 'Tippe auf ein Wort, um seine Bedeutung zu sehen.' });
-  const row = el('div', { className: 'sentence', lang: 'zh-CN' });
+// Mit veiled bleibt das Pinyin verdeckt: Das erste Tippen zeigt es, das zweite die Bedeutung.
+function sentenceView(sentence, { veiled = false, onLook } = {}) {
+  const hint = el('p', { className: 'hint', textContent: veiled
+    ? 'Tippe auf ein Wort: erst erscheint das Pinyin, dann die Bedeutung. Das Wort kommt dann früher wieder.'
+    : 'Tippe auf ein Wort, um seine Bedeutung zu sehen.' });
+  const row = el('div', { className: `sentence${veiled ? ' veiled' : ''}`, lang: 'zh-CN' });
   for (const t of sentence.tokens) {
     if (!t.pinyin) {
       row.append(el('span', { textContent: t.hanzi }));
       continue;
     }
     const button = el('button', { type: 'button', className: `word ${t.status ?? ''}` },
-      $('show-pinyin').checked ? el('span', { className: 'py', textContent: t.pinyin }) : null,
+      el('span', { className: 'py', textContent: t.pinyin }),
       el('span', { className: 'zh', textContent: t.hanzi }));
     button.addEventListener('click', () => {
+      onLook?.(t.hanzi);
+      if (row.classList.contains('veiled') && !button.classList.contains('open')) {
+        button.classList.add('open');
+        return;
+      }
       row.querySelector('.active')?.classList.remove('active');
       button.classList.add('active');
       hint.textContent = `${t.hanzi} (${t.pinyin}): ${t.german ?? 'nicht im HSK-1-Wortschatz'}`;
-      onLook?.(t.hanzi);
     });
     row.append(button);
   }
@@ -188,21 +196,23 @@ function renderTask() {
     more.addEventListener('click', () => { free = true; next(); });
     const s = lastStats;
     $('task').replaceChildren(
-      el('p', { className: 'german', textContent: 'Für jetzt bist du fertig!' }),
+      el('p', { className: 'german', textContent: mode === 'mix' ? 'Für jetzt bist du fertig!' : 'In dieser Richtung bist du für jetzt fertig!' }),
       el('p', { className: 'muted', textContent: s.nextDue ? `Die nächste Wiederholung kommt: ${wann(s.nextDue)}.` : 'Es ist nichts zu wiederholen.' }),
       s.known + s.learning > 0 ? more : '',
     );
   } else if (direction === 'zh-de') {
-    $('task').replaceChildren(sentenceView(current, (word) => { if (!solved) looked.add(word); }));
+    $('task').replaceChildren(el('p', { className: 'muted kind', textContent: 'Lesen: Was heißt das auf Deutsch?' }),
+      sentenceView(current, { veiled: !solved, onLook: (word) => { if (!solved) looked.add(word); } }));
   } else {
-    $('task').replaceChildren(el('p', { className: 'german', textContent: current.german[0] }));
+    $('task').replaceChildren(el('p', { className: 'muted kind', textContent: 'Sagen: Wie heißt das auf Chinesisch?' }),
+      el('p', { className: 'german', textContent: current.german[0] }));
   }
   $('dictate').hidden = direction !== 'de-zh' || settings.speech.mode === 'diktat';
   $('answer-form').hidden = !current;
   $('answer-label').textContent = direction === 'zh-de' ? 'Deine deutsche Übersetzung' : 'Deine chinesische Übersetzung (Zeichen oder Pinyin)';
   $('answer').lang = direction === 'zh-de' ? 'de' : 'zh-CN';
   for (const b of document.querySelectorAll('[data-direction]')) {
-    b.setAttribute('aria-pressed', String(b.dataset.direction === direction));
+    b.setAttribute('aria-pressed', String(b.dataset.direction === mode));
   }
 }
 
@@ -217,8 +227,9 @@ async function next() {
   spoken = false;
   spokenTones = null;
   try {
-    const data = await api(`next?direction=${direction}${free ? '&free=1' : ''}`);
+    const data = await api(`next?direction=${mode}${free ? '&free=1' : ''}`);
     current = data.sentence;
+    direction = current?.direction ?? direction;
     showStats(data.stats);
   } catch (error) {
     showError(error.message);
@@ -304,6 +315,7 @@ async function submit(extra = {}) {
       return;
     }
     solved = true;
+    $('task').querySelector('.veiled')?.classList.remove('veiled');
     answered = result.verdict !== 'offen';
     $('answer').readOnly = true;
     $('answer-form').querySelector('.actions').hidden = true;
@@ -352,16 +364,12 @@ $('answer').addEventListener('keydown', (event) => {
     if (!$('answer').readOnly) $('answer-form').requestSubmit();
   }
 });
-$('show-pinyin').checked = store.get('pinyin', '1') === '1';
-$('show-pinyin').addEventListener('change', () => {
-  store.set('pinyin', $('show-pinyin').checked ? '1' : '0');
-  renderTask();
-});
 for (const b of document.querySelectorAll('[data-direction]')) {
   b.addEventListener('click', () => {
-    if (b.dataset.direction === direction) return;
-    direction = b.dataset.direction;
-    store.set('direction', direction);
+    if (b.dataset.direction === mode) return;
+    mode = b.dataset.direction;
+    store.set('mode', mode);
+    free = false;
     next();
   });
 }
@@ -373,30 +381,34 @@ const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerC
 
 function renderWords() {
   const query = plain($('search').value.trim());
-  const status = $('filter').value;
-  const found = words.filter((w) => (!status || w.status === status)
+  const [skill, status] = $('filter').value.split(' ');
+  const found = words.filter((w) => (!status || w[skill] === status)
     && (!query || [w.hanzi, w.pinyin, w.german].some((s) => plain(s).includes(query))));
   $('word-count').textContent = found.length === 1 ? '1 Wort' : `${found.length} Wörter`;
   $('words').replaceChildren(...found.map((w) => {
-    const select = el('select', { ariaLabel: `Stand von ${w.hanzi}` },
-      ...[['neu', 'Neu'], ['lernen', 'Lerne ich'], ['bekannt', 'Bekannt']].map(([value, textContent]) => el('option', { value, textContent })));
-    select.value = w.status;
-    select.addEventListener('change', async () => {
-      try {
-        showStats((await api('word-status', { id: w.id, status: select.value })).stats);
-        words = (await api('words')).words;
-        renderWords();
-      } catch (error) {
-        select.value = w.status;
-        $('word-count').textContent = error.message;
-      }
-    });
+    const stand = (label, skill, value, due) => {
+      const select = el('select', { ariaLabel: `${label}: Stand von ${w.hanzi}`, title: due ? `Wiederholung: ${wann(due)}` : '' },
+        ...[['neu', 'neu'], ['lernen', 'lerne ich'], ['bekannt', 'bekannt']].map(([v, text]) => el('option', { value: v, textContent: `${label}: ${text}` })));
+      select.value = value;
+      select.addEventListener('change', async () => {
+        try {
+          showStats((await api('word-status', { id: w.id, skill, status: select.value })).stats);
+          words = (await api('words')).words;
+          renderWords();
+        } catch (error) {
+          select.value = value;
+          $('word-count').textContent = error.message;
+        }
+      });
+      return select;
+    };
     const hear = el('button', { type: 'button', className: 'zh', lang: 'zh-CN', title: 'Anhören', textContent: w.hanzi });
     hear.addEventListener('click', () => speak(w.hanzi).catch((error) => { $('word-count').textContent = error.message; }));
-    return el('li', { title: `${w.correct}-mal richtig, ${w.wrong}-mal falsch` },
+    return el('li', { title: `Lesen: ${w.correct}-mal richtig, ${w.wrong}-mal falsch` },
       hear,
       el('span', { className: 'py', textContent: w.pinyin }),
-      el('span', { className: 'de' }, w.german, w.due ? el('span', { className: 'due', textContent: ` · Wiederholung: ${wann(w.due)}` }) : null), select);
+      el('span', { className: 'de', textContent: w.german }),
+      el('span', { className: 'stand' }, stand('Lesen', 'lesen', w.status, w.due), stand('Sagen', 'sagen', w.say, w.sayDue)));
   }));
 }
 $('search').addEventListener('input', renderWords);

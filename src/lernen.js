@@ -1,7 +1,9 @@
 import { isWord, transaction } from './db.js';
 import { containsHanzi, normalizeChinese, normalizeGerman, normalizePinyin } from './text.js';
 
-export const RICHTUNGEN = ['zh-de', 'de-zh'];
+// Lesen und Sagen sind verschiedene Fertigkeiten, jedes Wort hat für beide einen eigenen Stand.
+export const FERTIGKEITEN = { 'zh-de': 'lesen', 'de-zh': 'sagen' };
+export const RICHTUNGEN = Object.keys(FERTIGKEITEN);
 const PAUSE = 5; // ein Satz kommt möglichst erst nach so vielen anderen wieder ...
 const PAUSE_ENDET = 60 * 60_000; // ... außer die letzte Übung ist über eine Stunde her
 const ABSTAENDE = [0, 1, 3, 7, 16, 35, 90]; // Tage bis zur nächsten Wiederholung, je Stufe
@@ -24,7 +26,7 @@ export function sentenceWithWords(db, userId, id) {
   const row = db.prepare('SELECT * FROM sentences WHERE id = ? AND (user_id IS NULL OR user_id = ?)').get(id, userId);
   if (!row) return null;
   const find = db.prepare(`SELECT w.id, w.hanzi, w.pinyin, w.german, uw.status FROM words w
-    LEFT JOIN user_words uw ON uw.word_id = w.id AND uw.user_id = ? WHERE w.hanzi = ?`);
+    LEFT JOIN user_words uw ON uw.word_id = w.id AND uw.user_id = ? AND uw.skill = 'lesen' WHERE w.hanzi = ?`);
   return {
     id: row.id,
     hanzi: row.hanzi,
@@ -39,46 +41,70 @@ export function sentenceWithWords(db, userId, id) {
 }
 
 // Reihenfolge: fällige Wörter, dann neue. Sitzen zu viele Wörter noch nicht, kommen erst diese dran.
-// Mit free geht es am Ende mit schon bekannten Sätzen weiter.
-export function nextSentence(db, userId, { free = false, now = new Date(), random = Math.random } = {}) {
-  const mine = new Map(db.prepare(`SELECT w.hanzi, uw.due_at, uw.box FROM user_words uw JOIN words w ON w.id = uw.word_id
-    WHERE uw.user_id = ?`).all(userId).map((r) => [r.hanzi, r]));
+// Mit free geht es am Ende mit schon bekannten Sätzen weiter. Bei 'mix' wechseln sich die Richtungen ab,
+// und ins Chinesische geht es erst mit Wörtern, die beim Lesen schon sitzen.
+export function nextSentence(db, userId, { direction = 'mix', free = false, now = new Date(), random = Math.random } = {}) {
+  const mix = direction === 'mix';
+  const states = { lesen: new Map(), sagen: new Map() };
+  for (const row of db.prepare(`SELECT w.hanzi, uw.skill, uw.status, uw.due_at, uw.box FROM user_words uw
+    JOIN words w ON w.id = uw.word_id WHERE uw.user_id = ?`).all(userId)) states[row.skill].set(row.hanzi, row);
   const nowIso = now.toISOString();
-  const counts = new Map(db.prepare('SELECT sentence_id, count(*) AS n FROM attempts WHERE user_id = ? GROUP BY sentence_id')
-    .all(userId).map((r) => [r.sentence_id, r.n]));
-  const recent = new Set(db.prepare('SELECT sentence_id FROM attempts WHERE user_id = ? AND created_at > ? ORDER BY id DESC LIMIT ?')
-    .all(userId, sqlTime(new Date(now.getTime() - PAUSE_ENDET)), PAUSE).map((r) => r.sentence_id));
-  const all = db.prepare('SELECT id, tokens FROM sentences WHERE user_id IS NULL OR user_id = ?').all(userId).map((s) => {
-    const words = [...new Set(JSON.parse(s.tokens).filter(isWord))];
-    return {
-      id: s.id,
-      unknown: words.filter((w) => !mine.has(w)).length,
-      due: words.filter((w) => mine.get(w)?.due_at <= nowIso).length,
-      shaky: words.filter((w) => mine.get(w)?.box === 0).length,
-      seen: counts.get(s.id) ?? 0,
-    };
-  });
+  const since = db.prepare('SELECT sentence_id, direction FROM attempts WHERE user_id = ? AND created_at > ? ORDER BY id DESC')
+    .all(userId, sqlTime(new Date(now.getTime() - PAUSE_ENDET)));
+  const recent = new Set(since.slice(0, PAUSE).map((r) => r.sentence_id));
+  const lastHour = new Set(since.map((r) => r.sentence_id));
+  const counts = new Map(db.prepare('SELECT sentence_id, direction, count(*) AS n FROM attempts WHERE user_id = ? GROUP BY 1, 2')
+    .all(userId).map((r) => [`${r.direction} ${r.sentence_id}`, r.n]));
+  const sentences = db.prepare('SELECT id, tokens FROM sentences WHERE user_id IS NULL OR user_id = ?').all(userId)
+    .map((s) => ({ id: s.id, words: [...new Set(JSON.parse(s.tokens).filter(isWord))] }));
+
   const pick = (list, score) => {
     let best = null;
     for (const s of list) {
       const value = score(s) + random() * 5;
       if (!best || value < best.value) best = { id: s.id, value };
     }
-    return best && sentenceWithWords(db, userId, best.id);
+    return best;
   };
   const review = (s) => s.unknown * 50 - (s.due + s.shaky) * 10 + s.seen * 3;
-  const rested = all.filter((s) => !recent.has(s.id));
   const introduce = (s) => s.unknown * 10 - s.shaky * 5;
-  const shaky = [...mine.values()].filter((w) => w.box === 0).length;
+  const familiar = (s) => s.seen * 3;
 
-  const found = pick(rested.filter((s) => s.due > 0 && s.unknown === 0), review)
-    ?? (shaky < MAX_UNSICHER ? pick(all.filter((s) => s.unknown > 0), introduce) : null)
-    ?? pick(rested.filter((s) => s.shaky > 0 && s.unknown === 0), review)
-    // Übrig bleiben gerade geübte Sätze und von Hand hinzugefügte Wörter.
-    ?? pick(all.filter((s) => s.due > 0 || s.shaky > 0), review);
-  if (found || !free) return found;
-  const familiar = all.filter((s) => s.unknown === 0);
-  return pick(familiar.filter((s) => !recent.has(s.id)), (s) => s.seen * 3) ?? pick(familiar, (s) => s.seen * 3);
+  // Die Stufen einer Richtung, die dringendste zuerst
+  const stepsFor = (dir) => {
+    const mine = states[FERTIGKEITEN[dir]];
+    const all = sentences.map(({ id, words }) => ({
+      id,
+      unknown: words.filter((w) => !mine.has(w)).length,
+      due: words.filter((w) => mine.get(w)?.due_at <= nowIso).length,
+      shaky: words.filter((w) => mine.get(w)?.box === 0).length,
+      seen: counts.get(`${dir} ${id}`) ?? 0,
+      // Gerade gelesene Sätze wären ins Chinesische nur nachgesprochen.
+      ready: !mix || dir === 'zh-de' || (!lastHour.has(id) && words.every((w) => states.lesen.get(w)?.status === 'bekannt')),
+    }));
+    const rested = all.filter((s) => !recent.has(s.id));
+    const shaky = [...mine.values()].filter((w) => w.box === 0).length;
+    const known = all.filter((s) => s.unknown === 0);
+    return [
+      () => pick(rested.filter((s) => s.due > 0 && s.unknown === 0), review),
+      () => (shaky < MAX_UNSICHER ? pick(all.filter((s) => s.unknown > 0 && s.ready), introduce) : null),
+      () => pick(rested.filter((s) => s.shaky > 0 && s.unknown === 0), review),
+      // Übrig bleiben gerade geübte Sätze und von Hand hinzugefügte Wörter.
+      () => pick(all.filter((s) => s.due > 0 || s.shaky > 0), review),
+      () => (free ? pick(known.filter((s) => !recent.has(s.id)), familiar) : null),
+      () => (free ? pick(known, familiar) : null),
+    ];
+  };
+  const last = db.prepare('SELECT direction FROM attempts WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId)?.direction;
+  const order = !mix ? [direction] : last === 'zh-de' ? ['de-zh', 'zh-de'] : ['zh-de', 'de-zh'];
+  const plans = order.map((dir) => ({ dir, steps: stepsFor(dir) }));
+  for (let i = 0; i < plans[0].steps.length; i += 1) {
+    for (const { dir, steps } of plans) {
+      const found = steps[i]();
+      if (found) return { ...sentenceWithWords(db, userId, found.id), direction: dir };
+    }
+  }
+  return null;
 }
 
 // Vergleicht mit den hinterlegten Lösungen. null heißt: nicht eindeutig, KI oder Mensch entscheidet.
@@ -98,14 +124,14 @@ export function checkLocally(sentence, direction, answer) {
   return null;
 }
 
-// Wie gut saß jedes einzelne Wort? helpWords sind Wörter, deren Bedeutung nachgeschlagen wurde.
-function gradeWord(word, { verdict, wrong, help }) {
+// Wie gut saß jedes einzelne Wort? helpWords sind Wörter, deren Pinyin oder Bedeutung nachgeschlagen wurde.
+function gradeWord(word, known, { verdict, wrong, help }) {
   if (wrong.has(word.hanzi) && verdict !== 'richtig') return 'fehler';
   if (help.has(word.hanzi)) return verdict === 'falsch' ? 'fehler' : 'unsicher';
   if (verdict === 'richtig') return 'gut';
   if (wrong.size > 0) return verdict === 'fast' ? 'gut' : 'unsicher';
   // Ohne genaue Angabe: bei „falsch“ liegt es eher an den Wörtern, die noch nicht sitzen.
-  return verdict === 'falsch' && help.size === 0 && word.status !== 'bekannt' ? 'fehler' : 'unsicher';
+  return verdict === 'falsch' && help.size === 0 && !known ? 'fehler' : 'unsicher';
 }
 
 function schedule(old, grade, now) {
@@ -130,21 +156,24 @@ function writeAttempt(db, userId, sentence, {
   direction, answer, verdict, judgedBy, feedback = '', wrongWords = [], helpWords = [], now = new Date(),
 }) {
   const words = new Map(sentence.tokens.filter((t) => t.id).map((t) => [t.id, t]));
-  const find = db.prepare('SELECT * FROM user_words WHERE user_id = ? AND word_id = ?');
+  const skill = FERTIGKEITEN[direction];
+  const find = db.prepare('SELECT * FROM user_words WHERE user_id = ? AND word_id = ? AND skill = ?');
   const save = db.prepare(`INSERT INTO user_words
-      (user_id, word_id, status, correct, wrong, box, due_at, introduced_at, last_seen)
-    VALUES (:user, :word, :status, :ok, :bad, :box, :due, :now, :now)
-    ON CONFLICT (user_id, word_id) DO UPDATE SET status = :status, correct = correct + :ok, wrong = wrong + :bad,
+      (user_id, word_id, skill, status, correct, wrong, box, due_at, introduced_at, last_seen)
+    VALUES (:user, :word, :skill, :status, :ok, :bad, :box, :due, :now, :now)
+    ON CONFLICT (user_id, word_id, skill) DO UPDATE SET status = :status, correct = correct + :ok, wrong = wrong + :bad,
       box = :box, due_at = :due, last_seen = :now`);
   const context = { verdict, wrong: new Set(wrongWords), help: new Set(helpWords) };
   const before = [];
+  const grades = [];
   for (const word of words.values()) {
-    const old = find.get(userId, word.id);
+    const old = find.get(userId, word.id, skill);
     before.push({ id: word.id, old: old ?? null });
-    const grade = gradeWord(word, context);
+    const grade = gradeWord(word, old?.status === 'bekannt', context);
+    grades.push([word.id, grade]);
     const { box, due } = schedule(old, grade, now);
     save.run({
-      user: userId, word: word.id, status: statusFor(box), box, due, now: now.toISOString(),
+      user: userId, word: word.id, skill, status: statusFor(box), box, due, now: now.toISOString(),
       ok: grade === 'gut' ? 1 : 0, bad: grade === 'fehler' ? 1 : 0,
     });
   }
@@ -152,17 +181,21 @@ function writeAttempt(db, userId, sentence, {
       (user_id, sentence_id, direction, answer, verdict, judged_by, feedback, words_before, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(userId, sentence.id, direction, answer, verdict, judgedBy, feedback, JSON.stringify(before), sqlTime(now));
+  const log = db.prepare('INSERT INTO reviews (attempt_id, user_id, word_id, skill, grade, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const [wordId, grade] of grades) log.run(lastInsertRowid, userId, wordId, skill, grade, now.toISOString());
   return Number(lastInsertRowid);
 }
 
 // Nimmt die letzte Bewertung zurück und trägt das eigene Urteil ein, falls die KI danebenlag.
 export function overrideAttempt(db, userId, attemptId, verdict, now = new Date()) {
   const last = db.prepare('SELECT * FROM attempts WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId);
-  if (!last || last.id !== attemptId || !last.words_before) return null;
+  if (!last || last.id !== attemptId) return null;
+  // Bewertungen aus der Zeit vor den getrennten Lernständen lassen sich nicht zurücknehmen.
+  if (!db.prepare('SELECT 1 FROM reviews WHERE attempt_id = ?').get(attemptId)) return null;
   return transaction(db, () => {
-    const remove = db.prepare('DELETE FROM user_words WHERE user_id = ? AND word_id = ?');
+    const remove = db.prepare('DELETE FROM user_words WHERE user_id = ? AND word_id = ? AND skill = ?');
     for (const { id, old } of JSON.parse(last.words_before)) {
-      remove.run(userId, id);
+      remove.run(userId, id, FERTIGKEITEN[last.direction]);
       if (!old) continue;
       const columns = Object.keys(old);
       db.prepare(`INSERT INTO user_words (${columns}) VALUES (${columns.map(() => '?')})`).run(...Object.values(old));
@@ -177,21 +210,23 @@ export function overrideAttempt(db, userId, attemptId, verdict, now = new Date()
 }
 
 export function listWords(db, userId) {
-  return db.prepare(`SELECT w.id, w.hanzi, w.pinyin, w.german, w.level, ifnull(uw.status, 'neu') AS status,
-      ifnull(uw.correct, 0) AS correct, ifnull(uw.wrong, 0) AS wrong, uw.due_at AS due
-    FROM words w LEFT JOIN user_words uw ON uw.word_id = w.id AND uw.user_id = ? ORDER BY w.id`).all(userId);
+  return db.prepare(`SELECT w.id, w.hanzi, w.pinyin, w.german, w.level, ifnull(uw.status, 'neu') AS status, ifnull(sagen.status, 'neu') AS say,
+      ifnull(uw.correct, 0) AS correct, ifnull(uw.wrong, 0) AS wrong, uw.due_at AS due, sagen.due_at AS sayDue
+    FROM words w LEFT JOIN user_words uw ON uw.word_id = w.id AND uw.user_id = :user AND uw.skill = 'lesen'
+    LEFT JOIN user_words sagen ON sagen.word_id = w.id AND sagen.user_id = :user AND sagen.skill = 'sagen'
+    ORDER BY w.id`).all({ user: userId });
 }
 
-export function setWordStatus(db, userId, wordId, status, now = new Date()) {
+export function setWordStatus(db, userId, wordId, status, { skill = 'lesen', now = new Date() } = {}) {
   if (!db.prepare('SELECT 1 FROM words WHERE id = ?').get(wordId)) return false;
   if (status === 'neu') {
-    db.prepare('DELETE FROM user_words WHERE user_id = ? AND word_id = ?').run(userId, wordId);
+    db.prepare('DELETE FROM user_words WHERE user_id = ? AND word_id = ? AND skill = ?').run(userId, wordId, skill);
   } else {
     // Von Hand eingetragene Wörter zählen nicht als heute neu gelernt.
     const box = status === 'bekannt' ? BEKANNT_AB : 0;
-    db.prepare(`INSERT INTO user_words (user_id, word_id, status, box, due_at) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT (user_id, word_id) DO UPDATE SET status = excluded.status, box = excluded.box, due_at = excluded.due_at`)
-      .run(userId, wordId, status, box, status === 'bekannt' ? dueAfter(box, now) : now.toISOString());
+    db.prepare(`INSERT INTO user_words (user_id, word_id, skill, status, box, due_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, word_id, skill) DO UPDATE SET status = excluded.status, box = excluded.box, due_at = excluded.due_at`)
+      .run(userId, wordId, skill, status, box, status === 'bekannt' ? dueAfter(box, now) : now.toISOString());
   }
   return true;
 }
@@ -199,13 +234,15 @@ export function setWordStatus(db, userId, wordId, status, now = new Date()) {
 export function stats(db, userId, now = new Date()) {
   const count = (sql, ...args) => db.prepare(sql).get(userId, ...args).n;
   const words = 'SELECT count(*) AS n FROM user_words WHERE user_id = ?';
+  const read = `${words} AND skill = 'lesen'`;
   return {
     total: db.prepare('SELECT count(*) AS n FROM words').get().n,
-    learning: count(`${words} AND status = 'lernen'`),
-    known: count(`${words} AND status = 'bekannt'`),
+    learning: count(`${read} AND status = 'lernen'`),
+    known: count(`${read} AND status = 'bekannt'`),
+    canSay: count(`${words} AND skill = 'sagen' AND status = 'bekannt'`),
     due: count(`${words} AND due_at <= ?`, now.toISOString()),
     nextDue: db.prepare('SELECT min(due_at) AS at FROM user_words WHERE user_id = ? AND due_at > ?').get(userId, now.toISOString()).at,
-    newToday: count(`${words} AND introduced_at >= ?`, startOfDay(now).toISOString()),
+    newToday: count(`${read} AND introduced_at >= ?`, startOfDay(now).toISOString()),
     today: count("SELECT count(*) AS n FROM attempts WHERE user_id = ? AND date(created_at, 'localtime') = date('now', 'localtime')"),
   };
 }

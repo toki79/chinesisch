@@ -187,8 +187,8 @@ export function createApp(db, recognition, voice, toneModel) {
     'GET /api/state': (user) => ({ stats: lernen.stats(db, user), settings: publicSettings(db, user) }),
     'GET /api/next': (user, _req, url) => {
       const direction = url.searchParams.get('direction');
-      pruefe(lernen.RICHTUNGEN.includes(direction), 'Unbekannte Richtung.');
-      const sentence = lernen.nextSentence(db, user, { free: url.searchParams.get('free') === '1' });
+      pruefe(direction === 'mix' || lernen.RICHTUNGEN.includes(direction), 'Unbekannte Richtung.');
+      const sentence = lernen.nextSentence(db, user, { direction, free: url.searchParams.get('free') === '1' });
       return { sentence, stats: lernen.stats(db, user) };
     },
     'POST /api/answer': async (user, req) => answer(db, user, await readJson(req)),
@@ -201,9 +201,10 @@ export function createApp(db, recognition, voice, toneModel) {
     },
     'GET /api/words': (user) => ({ words: lernen.listWords(db, user) }),
     'POST /api/word-status': async (user, req) => {
-      const { id, status } = await readJson(req);
+      const { id, status, skill = 'lesen' } = await readJson(req);
+      pruefe(Object.values(lernen.FERTIGKEITEN).includes(skill), 'Unbekannte Fertigkeit.');
       pruefe(['neu', 'lernen', 'bekannt'].includes(status), 'Unbekannter Status.');
-      pruefe(lernen.setWordStatus(db, user, Number(id), status), 'Dieses Wort gibt es nicht.', 404);
+      pruefe(lernen.setWordStatus(db, user, Number(id), status, { skill }), 'Dieses Wort gibt es nicht.', 404);
       return { stats: lernen.stats(db, user) };
     },
     'POST /api/sentences': (user) => invent(db, user),

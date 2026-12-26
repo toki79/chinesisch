@@ -113,7 +113,7 @@ test('Nachgeschlagene Wörter gelten nicht als gewusst', () => {
 // Spielt einen Tag durch. knows entscheidet je Satz, ob er gewusst wird.
 const playDay = (own, now, knows, max = 400) => {
   const played = [];
-  for (let s = nextSentence(own, 1, { now }); s && played.length < max; s = nextSentence(own, 1, { now })) {
+  for (let s = nextSentence(own, 1, { direction: 'zh-de', now }); s && played.length < max; s = nextSentence(own, 1, { direction: 'zh-de', now })) {
     recordAttempt(own, 1, s, { direction: 'zh-de', answer: '', verdict: knows(s) ? 'richtig' : 'falsch', judgedBy: 'selbst', now });
     played.push(s);
   }
@@ -127,9 +127,9 @@ test('Wer alles kann, bekommt ohne Limit immer weiter neue Wörter', () => {
   assert.ok(first.length < 200, `${first.length} Sätze`);
   assert.ok(first.every(isNew));
   assert.equal(stats(own, 1, T0).known, 300);
-  assert.ok(nextSentence(own, 1, { now: T0, free: true }), 'weiterüben geht');
-  assert.equal(nextSentence(own, 1, { now: day(6) }), null);
-  assert.ok(!isNew(nextSentence(own, 1, { now: day(8) })));
+  assert.ok(nextSentence(own, 1, { direction: 'zh-de', now: T0, free: true }), 'weiterüben geht');
+  assert.equal(nextSentence(own, 1, { direction: 'zh-de', now: day(6) }), null);
+  assert.ok(!isNew(nextSentence(own, 1, { direction: 'zh-de', now: day(8) })));
 });
 
 test('Bei zu vielen unsicheren Wörtern kommen erst diese, danach wieder neue', () => {
@@ -137,7 +137,7 @@ test('Bei zu vielen unsicheren Wörtern kommen erst diese, danach wieder neue', 
   playDay(own, T0, () => false, 40);
   const learning = stats(own, 1, T0).learning;
   assert.ok(learning >= 10 && learning <= 13, `${learning} Wörter`);
-  assert.ok(!isNew(nextSentence(own, 1, { now: T0 })));
+  assert.ok(!isNew(nextSentence(own, 1, { direction: 'zh-de', now: T0 })));
   const played = playDay(own, T0, () => true, 60);
   assert.ok(played.some(isNew));
 });
@@ -147,7 +147,39 @@ test('Morgens kommen fällige Wörter vor neuen', () => {
   playDay(own, T0, () => false, 6);
   playDay(own, T0, (s) => !isNew(s), 30);
   assert.ok(stats(own, 1, day(1)).due > 0);
-  assert.ok(!isNew(nextSentence(own, 1, { now: day(1) })));
+  assert.ok(!isNew(nextSentence(own, 1, { direction: 'zh-de', now: day(1) })));
+});
+
+test('Lesen und Sagen haben getrennte Lernstände', () => {
+  const own = openDb(':memory:');
+  const attempt = (direction, verdict, now) => recordAttempt(own, 1, byHanzi(own, '我喝茶。'), { direction, answer: '', verdict, judgedBy: 'selbst', now });
+  attempt('zh-de', 'richtig', T0);
+  assert.deepEqual([word(own, '茶').status, word(own, '茶').say], ['bekannt', 'neu']);
+  const id = attempt('de-zh', 'falsch', T0);
+  assert.deepEqual([word(own, '茶').status, word(own, '茶').say], ['bekannt', 'lernen']);
+  assert.deepEqual([stats(own, 1, T0).known, stats(own, 1, T0).canSay, stats(own, 1, T0).newToday], [3, 0, 3]);
+  assert.ok(overrideAttempt(own, 1, id, 'richtig', T0));
+  assert.deepEqual([word(own, '茶').status, word(own, '茶').say], ['bekannt', 'bekannt']);
+  const log = own.prepare('SELECT skill, grade, count(*) AS n FROM reviews GROUP BY 1, 2 ORDER BY 1').all().map((r) => ({ ...r }));
+  assert.deepEqual(log, [{ skill: 'lesen', grade: 'gut', n: 3 }, { skill: 'sagen', grade: 'gut', n: 3 }]);
+  setWordStatus(own, 1, word(own, '茶').id, 'neu', { skill: 'sagen' });
+  assert.deepEqual([word(own, '茶').status, word(own, '茶').say], ['bekannt', 'neu']);
+});
+
+test('Gemischt: erst lesen, später sagen, dann im Wechsel', () => {
+  const own = openDb(':memory:');
+  const play = (now, count) => Array.from({ length: count }, () => {
+    const s = nextSentence(own, 1, { now });
+    if (s.direction === 'de-zh') assert.ok(s.tokens.every((t) => !t.id || t.status === 'bekannt'), s.hanzi);
+    recordAttempt(own, 1, s, { direction: s.direction, answer: '', verdict: 'richtig', judgedBy: 'selbst', now });
+    return s;
+  });
+  const first = play(T0, 20);
+  const asked = new Set(first.filter((s) => s.direction === 'zh-de').map((s) => s.id));
+  assert.ok(first.every((s) => s.direction === 'zh-de' || !asked.has(s.id)), 'gerade Gelesenes kommt nicht sofort zum Sagen');
+  const later = play(new Date(T0.getTime() + 2 * 60 * 60_000), 10).map((s) => s.direction);
+  assert.equal(later.filter((d) => d === 'de-zh').length, 5);
+  assert.ok(later.every((d, i) => i === 0 || d !== later[i - 1]));
 });
 
 test('Bewertung ändern stellt den alten Lernstand her', () => {
@@ -175,6 +207,7 @@ test('Datenbank aus Version 1 behält den Lernstand', () => {
     assert.equal(word(own, '茶').status, 'bekannt');
     assert.ok(word(own, '茶').due > new Date().toISOString());
     assert.equal(word(own, '喝').status, 'lernen');
+    assert.equal(word(own, '喝').say, 'neu');
     assert.equal(stats(own, 1).due, 1);
     own.close();
     openDb(file).close(); // zweiter Start ändert nichts mehr

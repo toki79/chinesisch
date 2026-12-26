@@ -17,11 +17,13 @@ npm start
 
 ## Was die App kann
 
-- Sätze in beide Richtungen übersetzen, Pinyin lässt sich ausblenden
+- Sätze lesen (Chinesisch → Deutsch) und sagen (Deutsch → Chinesisch). Beides wechselt sich ab, oder du wählst eine feste Richtung
+- Jedes Wort hat einen eigenen Lernstand für Lesen und Sagen. Zum Sagen kommt es beim gemischten Üben erst, wenn du es lesen kannst
+- Pinyin bleibt verdeckt, bis du die Lösung siehst oder auf ein Wort tippst
 - 300 Wörter und 172 Übungssätze für HSK 1
 - Tippen oder im Kopf übersetzen, dann die Lösung aufdecken und „Gewusst“ oder „Nicht gewusst“ wählen
 - Auf Anhieb gewusste Wörter gelten gleich als bekannt. Andere kommen nach 1, 3, 7, 16, 35 und 90 Tagen wieder, falsche nach zehn Minuten
-- Wer die Bedeutung eines Wortes nachschlägt, bekommt es ebenfalls bald wieder
+- Wer Pinyin oder Bedeutung eines Wortes nachschlägt, bekommt es ebenfalls bald wieder
 - Neue Wörter kommen in deinem Tempo: immer weiter, solange du die Wörter kannst. Sind zehn noch unsicher, übt die App erst diese
 - Sätze und Wörter anhören, nachsprechen und Antworten einsprechen
 - Mit der KI kleine Gespräche auf Chinesisch führen, mit Pinyin, Übersetzung und Korrektur

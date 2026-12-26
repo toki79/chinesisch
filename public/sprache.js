@@ -44,8 +44,13 @@ document.addEventListener('click', () => {
 const speakUrl = (text, slow) => `/api/speak?${new URLSearchParams({ text, slow: slow ? 1 : 0 })}`;
 
 // Lässt den Satz schon sprechen, während du ihn liest. Dann kommt der Ton beim Klick sofort.
+// Wer schnell weiterklickt, wartet nicht auf alte Sätze: Der Browser hält nur sechs Verbindungen offen.
+let preparing = null;
 export function prepare(text) {
-  if (currentVoice() === EINGEBAUT) fetch(speakUrl(text, false)).catch(() => {});
+  if (currentVoice() !== EINGEBAUT) return;
+  preparing?.abort();
+  preparing = new AbortController();
+  fetch(speakUrl(text, false), { signal: preparing.signal }).catch(() => {});
 }
 
 async function speakBuiltin(text, slow) {

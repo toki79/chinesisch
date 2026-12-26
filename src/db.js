@@ -77,6 +77,40 @@ const MIGRATIONS = [
   "ALTER TABLE users ADD COLUMN speech TEXT NOT NULL DEFAULT 'browser'",
   // 4: Stimmlage der Person in Halbtönen über 100 Hz, als Bezug für die Töne
   'ALTER TABLE users ADD COLUMN pitch REAL',
+  // 5: Eigener Lernstand je Fertigkeit (lesen, sagen). Der bisherige gilt für das Lesen und, wenn das
+  // Wort schon einmal ins Chinesische übersetzt wurde, auch für das Sagen. Dazu jede Bewertung einzeln.
+  `CREATE TABLE user_words_neu (
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     word_id INTEGER NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+     skill TEXT NOT NULL,
+     status TEXT NOT NULL CHECK (status IN ('lernen', 'bekannt')),
+     correct INTEGER NOT NULL DEFAULT 0,
+     wrong INTEGER NOT NULL DEFAULT 0,
+     last_seen TEXT,
+     box INTEGER NOT NULL DEFAULT 0,
+     due_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z',
+     introduced_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z',
+     PRIMARY KEY (user_id, word_id, skill)
+   );
+   INSERT INTO user_words_neu
+     SELECT user_id, word_id, 'lesen', status, correct, wrong, last_seen, box, due_at, introduced_at FROM user_words;
+   INSERT INTO user_words_neu
+     SELECT user_id, word_id, 'sagen', status, correct, wrong, last_seen, box, due_at, introduced_at FROM user_words
+     WHERE (user_id, word_id) IN (SELECT a.user_id, json_extract(w.value, '$.id')
+       FROM attempts a, json_each(a.words_before) w WHERE a.direction = 'de-zh');
+   DROP TABLE user_words;
+   ALTER TABLE user_words_neu RENAME TO user_words;
+   CREATE TABLE reviews (
+     id INTEGER PRIMARY KEY,
+     attempt_id INTEGER NOT NULL REFERENCES attempts(id) ON DELETE CASCADE,
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     word_id INTEGER NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+     skill TEXT NOT NULL,
+     grade TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX reviews_attempt ON reviews (attempt_id);
+   CREATE INDEX reviews_word ON reviews (user_id, word_id, skill)`,
 ];
 
 function migrate(db) {
