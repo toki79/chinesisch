@@ -8,6 +8,7 @@ import * as ki from './ki.js';
 import * as lernen from './lernen.js';
 import * as sprechen from './sprechen.js';
 import { createVoice } from './stimme.js';
+import { createToneModel } from './tonmodell.js';
 
 const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const DATEIEN = new Set(['/index.html', '/app.js', '/sprache.js', '/aufnahme.js', '/gespraech.js', '/style.css', '/icon.svg']);
@@ -178,7 +179,7 @@ async function readJson(req) {
   }
 }
 
-export function createApp(db, recognition, voice) {
+export function createApp(db, recognition, voice, toneModel) {
   // Hier kommt später die Anmeldung hin. Bis dahin gibt es nur eine Person.
   const currentUser = () => 1;
 
@@ -214,11 +215,19 @@ export function createApp(db, recognition, voice) {
       saveSpeech(db, user, await readJson(req));
       return publicSettings(db, user);
     },
-    'POST /api/transcribe': async (user, req) => {
+    // Mit ?sentence=… wird das Gesprochene gleich mit diesem Übungssatz verglichen.
+    'POST /api/transcribe': async (user, req, url) => {
+      const id = url.searchParams.get('sentence');
+      const sentence = id && lernen.sentenceWithWords(db, user, Number(id));
+      pruefe(!id || sentence, 'Diesen Satz gibt es nicht.', 404);
       const audio = await readAudio(req);
       const { mode } = publicSettings(db, user).speech;
-      const text = await (mode === 'eingebaut' ? recognition.transcribe(audio) : ki.transcribe(speechRow(db, user), audio));
-      return { text: sprechen.snapToWords(text, lernen.listWords(db, user)) };
+      const builtin = mode === 'eingebaut' ? await recognition.transcribe(audio) : null;
+      const heard = builtin?.text ?? await ki.transcribe(speechRow(db, user), audio);
+      const text = sprechen.snapToWords(heard, lernen.listWords(db, user));
+      if (!sentence) return { text };
+      const comparison = sprechen.compareSpeech(sentence.hanzi, heard);
+      return { text, comparison: builtin ? await sprechen.checkTones(db, user, sentence, comparison, builtin, toneModel) : comparison };
     },
     'GET /api/recognition': () => {
       recognition.warmUp();
@@ -227,6 +236,11 @@ export function createApp(db, recognition, voice) {
     'POST /api/recognition': () => {
       recognition.install();
       return recognition.status();
+    },
+    'GET /api/tones': () => toneModel.status(),
+    'POST /api/tones': () => {
+      toneModel.install();
+      return toneModel.status();
     },
     'GET /api/voice': () => {
       voice.warmUp();
@@ -305,7 +319,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const file = process.env.CHINESISCH_DB ?? fileURLToPath(new URL('../lokal/chinesisch.sqlite', import.meta.url));
   const port = Number(process.env.PORT ?? 4321);
   const models = join(dirname(file), 'modelle');
-  const server = createApp(openDb(file), createRecognition(models), createVoice(models));
+  const server = createApp(openDb(file), createRecognition(models), createVoice(models), createToneModel(models));
   server.on('error', (error) => {
     console.error(error.code === 'EADDRINUSE'
       ? `Port ${port} ist belegt. Starte mit einem anderen, zum Beispiel: PORT=${port + 1} npm start`

@@ -2,6 +2,7 @@ import { pinyin } from 'pinyin-pro';
 import { askJson, KiFehler, objekt } from './ki.js';
 import { listWords } from './lernen.js';
 import { containsHanzi, normalizeChinese, SATZZEICHEN } from './text.js';
+import { judgeTones, medianPitch, pitchTrack, rate } from './ton.js';
 
 const silben = (text, tone) => pinyin(text, { type: 'array', toneType: tone ? 'symbol' : 'none', v: !tone });
 const gleich = (a, b) => (a === '两' ? '二' : a) === (b === '两' ? '二' : b);
@@ -29,6 +30,7 @@ export function compareSpeech(expected, spoken) {
   for (let i = 0, j = 0; i < a.length && j < b.length;) {
     if (same(a[i], b[j])) {
       syllables[i].ok = true;
+      syllables[i].at = j; // Stelle im Gehörten
       i += 1;
       j += 1;
     } else if (len[i + 1][j] >= len[i][j + 1]) i += 1;
@@ -36,6 +38,46 @@ export function compareSpeech(expected, spoken) {
   }
   const complete = a.length > 0 && a.length === b.length && syllables.every((s) => s.ok);
   return { syllables, complete, heard: spoken };
+}
+
+// Prüft die Töne der verstandenen Silben. recording kommt aus der eingebauten Erkennung.
+export async function checkTones(db, userId, sentence, comparison, recording, toneModel) {
+  const { syllables } = comparison;
+  if (!toneModel.installed()) return { ...comparison, tones: 'fehlt' };
+  if (normalizeChinese(recording.text) !== recording.chars) return { ...comparison, tones: 'unklar' };
+  const track = pitchTrack(recording.samples);
+  const median = medianPitch(track);
+  const { pitch } = db.prepare('SELECT pitch FROM users WHERE id = ?').get(userId);
+  // Ein einzelnes Wort verrät die Stimmlage nicht: Ein 3. Ton klänge dann wie ein normal hoher.
+  if (median === null || (pitch === null && recording.starts.length < 3)) return { ...comparison, tones: 'lage' };
+  const tones = judgeTones(track, recording.starts, pitch ?? median, await toneModel.hear(recording.samples, recording.starts));
+  if (recording.starts.length >= 3) {
+    db.prepare('UPDATE users SET pitch = ? WHERE id = ?').run(pitch === null ? median : pitch * 0.8 + median * 0.2, userId);
+  }
+  const wanted = spokenTones(normalizeChinese(sentence.hanzi), neutralSyllables(sentence.tokens));
+  return {
+    ...comparison,
+    tones: 'geprueft',
+    syllables: syllables.map((s, i) => (s.ok && tones[s.at] && wanted[i] !== 5
+      ? { ...s, tone: { expected: wanted[i], ...rate(tones[s.at], wanted[i]) } }
+      : s)),
+  };
+}
+
+// Die Wortliste kennt neutrale Töne genauer als pinyin-pro, etwa in 名字 (míngzi).
+export function neutralSyllables(tokens) {
+  return tokens.flatMap((t) => {
+    const plainSounds = pinyin(normalizeChinese(t.hanzi), { type: 'array', toneType: 'none' });
+    if (!t.pinyin) return plainSounds.map(() => false);
+    const letters = [...t.pinyin.toLowerCase().replace(/[^\p{L}\p{M}]/gu, '').normalize('NFC')];
+    return plainSounds.map((sound) => !/[\u0300\u0301\u0304\u030c]/.test(letters.splice(0, [...sound].length).join('').normalize('NFD')));
+  });
+}
+
+// Töne, wie man sie im Satz spricht: 不 und 一 ändern sich (macht pinyin-pro), 3 vor 3 wird zu 2.
+export function spokenTones(text, neutral = []) {
+  const tones = pinyin(text, { type: 'array', toneType: 'num' }).map((p, i) => (neutral[i] ? 5 : Number(p.at(-1)) || 5));
+  return tones.map((t, i) => (t === 3 && tones[i + 1] === 3 ? 2 : t));
 }
 
 // Ersetzt falsch gewählte Zeichen durch gleich klingende Wörter der Liste, etwa 鹤 durch 喝.

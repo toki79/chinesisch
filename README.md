@@ -54,7 +54,9 @@ Zum Vorlesen lädst du in den Einstellungen am besten die eingebaute Stimme ([Ko
 
 Die Aufnahme endet von selbst nach 2,5 Sekunden Pause. Danach bleibt das Mikrofon noch eine Minute bereit, damit der nächste Satz sofort beginnen kann. In dieser Zeit wird nichts gespeichert. Mit „Meine Aufnahme“ hörst du sie danach an und siehst, ob etwas abgeschnitten wurde oder die Aussprache nicht verstanden wurde.
 
-Das Nachsprechen prüft, ob deine Silben verstanden werden. Töne prüft die App noch nicht.
+Das Nachsprechen prüft, ob deine Silben verstanden werden. Mit der eingebauten Erkennung prüft es auch die Töne. Lade dafür in den Einstellungen die Tonprüfung (33 MB). Unter jeder Silbe siehst du, wie der Ton verlaufen soll und wie deine Stimme verlaufen ist.
+
+Die Tonprüfung ist eine Hilfe, kein Urteil. Im Test mit Computerstimmen, die beim Training fehlten, meldete sie 55 % der falschen Töne als falsch und weitere 29 % als nicht eindeutig. Sie beanstandete aber auch 4 % der richtigen. Neutrale Töne prüft sie nicht. Sie kombiniert die gemessene Tonhöhe mit einem [kleinen Mandarin-Modell](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models). Die Gewichte in `data/tonmodell.json` sind mit Kokoro-Stimmen und mit Aufnahmen aus [audio-cmn](https://github.com/hugolpz/audio-cmn) von Chen Wang und Yue Tan (CC BY-SA) trainiert.
 
 ## Aktualisieren
 

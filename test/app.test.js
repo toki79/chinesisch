@@ -10,8 +10,9 @@ import { isWord, openDb, parseSentences } from '../src/db.js';
 import { parseJson } from '../src/ki.js';
 import { addAiSentences, checkLocally, listWords, nextSentence, overrideAttempt, recordAttempt, sentenceWithWords, setWordStatus, stats } from '../src/lernen.js';
 import { createRecognition, readWav } from '../src/erkennung.js';
+import { pitchTrack } from '../src/ton.js';
 import { createVoice, stretch, writeWav } from '../src/stimme.js';
-import { annotate, compareSpeech, snapToWords } from '../src/sprechen.js';
+import { annotate, compareSpeech, snapToWords, neutralSyllables, spokenTones } from '../src/sprechen.js';
 import { normalizeChinese, normalizePinyin } from '../src/text.js';
 import { createApp } from '../src/server.js';
 
@@ -24,9 +25,9 @@ let reply;
 
 before(async () => {
   db = openDb(':memory:');
-  app = createApp(db, { status: () => ({ installed: true }), install() {}, warmUp() {}, transcribe: async () => '我鹤禅' }, {
+  app = createApp(db, { status: () => ({ installed: true }), install() {}, warmUp() {}, transcribe: async () => heardNow }, {
     status: () => ({ installed: true }), install() {}, warmUp() {}, speak: async (text, slow) => Buffer.from(text + (slow ? ' langsam' : '')),
-  });
+  }, { status: () => ({ installed: true }), installed: () => true, install() {}, hear: async () => heardTones });
   url = await listen(app);
   fake = createServer(async (req, res) => {
     let body = '';
@@ -45,6 +46,9 @@ const post = async (path, body, headers = {}) => {
   const r = await fetch(`${url}/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
   return { status: r.status, data: await r.json() };
 };
+
+let heardNow = { text: '我鹤禅', chars: '我鹤禅', starts: [0.5, 0.8, 1.1], samples: new Float32Array(32000) };
+let heardTones = [];
 
 test('300 HSK-1-Wörter, alle kommen in Übungssätzen vor, kein Satz nutzt fremde Wörter', () => {
   const words = new Set(listWords(db, 1).map((w) => w.hanzi));
@@ -388,6 +392,54 @@ test('Eingebaute Stimme: Tondatei, Grenzen, fehlendes Modell', async () => {
   const crossings = slow.slice(rate / 2, rate * 1.5).filter((s, i, a) => i > 0 && a[i - 1] < 0 && s >= 0).length;
   assert.ok(Math.abs(crossings - 200) <= 2, `${crossings} Hz`);
   await assert.rejects(createVoice(join(tmpdir(), 'gibt-es-nicht')).speak('你好'), /Lade zuerst/);
+});
+
+// Obertonreicher Ton, dessen Höhe je Silbe von einer Frequenz zur anderen gleitet
+function sing(...glides) {
+  const samples = new Float32Array(16000 * (1 + glides.length * 0.4));
+  const starts = glides.map((_, i) => 0.5 + i * 0.4);
+  glides.forEach(([from, to], s) => {
+    let phase = 0;
+    for (let i = 0; i < 4800; i += 1) {
+      phase += (2 * Math.PI * (from + ((to - from) * i) / 4800)) / 16000;
+      const swell = Math.min(1, i / 300, (4800 - i) / 300);
+      samples[Math.round(starts[s] * 16000) + i] = 0.2 * swell * [1, 2, 3, 4].reduce((sum, h) => sum + Math.sin(h * phase) / h, 0);
+    }
+  });
+  return { samples, starts };
+}
+
+test('Tonhöhe: Verlauf wird genau gemessen', () => {
+  const { samples } = sing([200, 200], [150, 250], [250, 130]);
+  const { f0 } = pitchTrack(samples);
+  const at = (t) => f0[Math.round(t * 100)];
+  assert.ok(Math.abs(at(0.65) - 200) < 5, String(at(0.65)));
+  assert.ok(Math.abs(at(0.95) - 160) < 25 && Math.abs(at(1.12) - 230) < 25, `${at(0.95)} ${at(1.12)}`);
+  assert.equal(at(0.2), 0);
+  assert.deepEqual(spokenTones('你好不是一个'), [2, 3, 2, 4, 2, 4]);
+  assert.deepEqual(spokenTones('饺子', [false, true]), [3, 5]);
+  assert.deepEqual(neutralSyllables([{ hanzi: '叫', pinyin: 'jiào' }, { hanzi: '名字', pinyin: 'míngzi' }, { hanzi: '？' }]), [false, false, true]);
+});
+
+test('Nachsprechen prüft die Töne und merkt sich die Stimmlage', async () => {
+  await post('speech-settings', { mode: 'eingebaut' });
+  const s = byHanzi(db, '他是我爸爸。'); // Töne 1 4 3 4 5
+  const say = async (glides, tones) => {
+    heardNow = { text: '他是我爸爸', chars: '他是我爸爸', ...sing(...glides) };
+    heardTones = tones;
+    const r = await fetch(`${url}/api/transcribe?sentence=${s.id}`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: 'RIFF' });
+    return (await r.json()).comparison;
+  };
+  const good = await say([[250, 250], [260, 160], [150, 140], [250, 150], [160, 150]], [1, 4, 3, 4, 5]);
+  assert.equal(good.tones, 'geprueft');
+  assert.equal(good.complete, true);
+  assert.deepEqual(good.syllables.map((x) => x.tone?.verdict), ['gut', 'gut', 'gut', 'gut', undefined]);
+  assert.ok(db.prepare('SELECT pitch FROM users').get().pitch > 5);
+  const bad = await say([[250, 250], [160, 260], [150, 140], [250, 150], [160, 150]], [1, 2, 3, 4, 5]);
+  assert.equal(bad.syllables[1].tone.verdict, 'falsch');
+  assert.equal(bad.syllables[1].tone.heard, 2);
+  assert.equal(bad.syllables[1].tone.expected, 4);
+  assert.equal((await fetch(`${url}/api/transcribe?sentence=99999`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: 'RIFF' })).status, 404);
 });
 
 test('Eigener Dienst für die Spracherkennung', async () => {

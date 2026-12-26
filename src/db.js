@@ -75,6 +75,8 @@ const MIGRATIONS = [
   'ALTER TABLE users DROP COLUMN new_per_day',
   // 3: Spracherkennung im Browser oder über einen eigenen Dienst
   "ALTER TABLE users ADD COLUMN speech TEXT NOT NULL DEFAULT 'browser'",
+  // 4: Stimmlage der Person in Halbtönen über 100 Hz, als Bezug für die Töne
+  'ALTER TABLE users ADD COLUMN pitch REAL',
 ];
 
 function migrate(db) {

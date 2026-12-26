@@ -68,6 +68,21 @@ form p { margin: 0; }
 .recording { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .heard { color: var(--good); font-size: 1.3rem; }
 .missed { color: var(--bad); font-size: 1.3rem; text-decoration: underline; }
+.spoken { display: flex; flex-wrap: wrap; align-items: start; gap: .3rem .7rem; margin-bottom: .4rem; }
+.spoken .syllable { display: grid; justify-items: center; color: inherit; }
+.spoken .zh { font-size: 1.5rem; line-height: 1.2; }
+.spoken .py { font-size: .85rem; color: var(--muted); }
+.syllable.heard .zh, .tone-gut .zh { color: var(--good); }
+.syllable.missed .zh, .tone-falsch .zh { color: var(--bad); }
+.line { display: block; }
+.curve { width: 48px; height: 40px; }
+.curve polyline { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.curve .target { stroke: var(--muted); stroke-dasharray: 2 4; }
+.curve .own { stroke: currentColor; }
+.tone-unsicher .zh { color: var(--almost); }
+.tone-unsicher .own { stroke: var(--almost); }
+.tone-gut .own { stroke: var(--good); }
+.tone-falsch .own { stroke: var(--bad); }
 .inline { display: flex; align-items: center; gap: .5rem; }
 .inline select { width: auto; }
 #speech-service { display: grid; gap: .75rem; }

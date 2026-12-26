@@ -54,6 +54,49 @@ function wann(iso) {
   return date.toDateString() === new Date().toDateString() ? `${zeit.format(date)} Uhr` : tag.format(date);
 }
 
+const TONNAMEN = { 1: 'hoch und gleich', 2: 'steigend', 3: 'tief', 4: 'fallend' };
+// Verlauf der Töne in Halbtönen um die eigene Stimmlage
+const TONKURVEN = { 1: [5, 5, 5], 2: [-1, 0, 4], 3: [-1, -5, -6, -4], 4: [6, 3, -4] };
+
+function toneCurve({ expected, curve }) {
+  const svg = (name, attributes) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    return node;
+  };
+  const line = (points, className) => svg('polyline', {
+    class: className,
+    points: points.map((y, i) => `${4 + (i * 40) / (points.length - 1)},${20 - Math.max(-9, Math.min(9, y)) * 1.8}`).join(' '),
+  });
+  const box = svg('svg', { viewBox: '0 0 48 40', class: 'curve', 'aria-hidden': 'true' });
+  box.append(line(TONKURVEN[expected], 'target'), line(curve, 'own'));
+  return box;
+}
+
+// Zeigt je Silbe, ob sie verstanden wurde und ob der Ton stimmt.
+function spokenResult({ syllables, complete, tones }, spoken) {
+  const wrong = syllables.filter((s) => s.tone?.verdict === 'falsch');
+  const judged = syllables.filter((s) => s.tone);
+  const row = el('span', { className: 'spoken' }, ...syllables.map((s) => {
+    const state = !s.ok ? 'missed' : s.tone ? `tone-${s.tone.verdict}` : 'heard';
+    return el('span', { className: `syllable ${state}` }, el('span', { className: 'py', textContent: s.pinyin }),
+      el('span', { className: 'zh', lang: 'zh-CN', textContent: s.hanzi }), s.tone ? toneCurve(s.tone) : null);
+  }));
+  const lines = [complete ? 'Gut verstanden!' : `Nicht alles verstanden (gehört: ${spoken}).`];
+  for (const { hanzi, tone } of wrong) {
+    lines.push(`${hanzi} klang eher wie der ${tone.heard}. Ton (${TONNAMEN[tone.heard]}). Richtig ist der ${tone.expected}. Ton (${TONNAMEN[tone.expected]}).`);
+  }
+  const unsure = judged.filter((s) => s.tone.verdict === 'unsicher').map((s) => s.hanzi);
+  if (unsure.length) lines.push(`Nicht eindeutig: ${unsure.join('、')}. Hör dir den Satz noch einmal an und vergleiche.`);
+  if (tones === 'lage') lines.push('Für die Töne muss die App erst deine Stimmlage kennen. Sprich dafür einen ganzen Satz nach.');
+  else if (tones === 'fehlt') lines.push('Für die Töne lade in den Einstellungen unter „Hören und Sprechen“ die Tonprüfung.');
+  else if (tones === 'unklar') lines.push('Die Töne ließen sich diesmal nicht prüfen.');
+  else if (tones !== 'geprueft') lines.push('Die Töne prüft nur die eingebaute Spracherkennung.');
+  else if (judged.length && !wrong.length && !unsure.length) lines.push('Bei den Tönen ist nichts Falsches aufgefallen.');
+  const legend = judged.length ? [el('span', { className: 'muted', textContent: 'Gestrichelt: so soll der Ton verlaufen. Durchgezogen: deine Stimme.' })] : [];
+  return [row, ...lines.map((text) => el('span', { className: 'line', textContent: text })), ...legend];
+}
+
 // Knöpfe zum Anhören und, bei Übungssätzen, zum Nachsprechen
 function speechBar(sentence) {
   prepare(sentence.hanzi);
@@ -68,15 +111,10 @@ function speechBar(sentence) {
   }
   if (sentence.id) {
     const b = el('button', { type: 'button', textContent: 'Nachsprechen' });
-    const compare = async (spoken) => {
+    const compare = async (spoken, result) => {
       try {
-        const { syllables, complete } = await api('compare', { sentenceId: sentence.id, spoken });
-        note.replaceChildren(
-          complete ? 'Gut verstanden! ' : 'Verstanden: ',
-          ...syllables.map((s) => el('span', { className: s.ok ? 'heard' : 'missed', title: s.pinyin, textContent: s.hanzi })),
-          complete ? '' : ` (gehört: ${spoken})`,
-          ' Die Töne werden noch nicht geprüft.',
-        );
+        const comparison = result?.comparison ?? await api('compare', { sentenceId: sentence.id, spoken });
+        note.replaceChildren(...spokenResult(comparison, spoken));
       } catch (error) {
         fail(error.message);
       }
@@ -103,6 +141,7 @@ function speechBar(sentence) {
     }
     micButton(b, {
       mode: () => settings.speech.mode,
+      query: `?sentence=${sentence.id}`,
       onStatus: (text) => note.replaceChildren(text),
       onError: fail,
       onText: compare,
@@ -431,7 +470,7 @@ async function renderSpeechMode() {
   $('speech-dictation').hidden = mode !== 'diktat';
   $('speech-browser').hidden = mode !== 'browser';
   $('speech-builtin').hidden = mode !== 'eingebaut';
-  if (mode === 'eingebaut') await renderBuiltin();
+  if (mode === 'eingebaut') await Promise.all([renderBuiltin(), renderTones()]);
   if (mode !== 'browser') return;
   const local = await localRecognition();
   $('speech-where').textContent = local === 'available'
@@ -464,6 +503,7 @@ function modelBox({ path, id, name, onStatus = () => {} }) {
   return () => render();
 }
 const renderBuiltin = modelBox({ path: 'recognition', id: 'builtin', name: 'Das Sprachmodell' });
+const renderTones = modelBox({ path: 'tones', id: 'tones', name: 'Die Tonprüfung für „Nachsprechen“' });
 
 let builtinVoice = false;
 let voiceLoading = false;
