@@ -172,3 +172,254 @@
 书店 几 点 开 ？ | Wann öffnet die Buchhandlung? / Um wie viel Uhr öffnet die Buchhandlung? / Wann macht die Buchhandlung auf?
 请 下 车 。 | Bitte aussteigen. / Bitte steig aus. / Bitte steigen Sie aus. / Steig bitte aus.
 医院 在 哪 边 ？ | Auf welcher Seite ist das Krankenhaus? / Auf welcher Seite liegt das Krankenhaus?
+我 爱 我 的 家人 。 | Ich liebe meine Familie.
+他 很 爱 他 的 女儿 。 | Er liebt seine Tochter sehr. / Er liebt seine Tochter.
+白天 他 在 公司 工作 ， 晚上 他 读书 。 | Tagsüber arbeitet er in einer Firma, abends liest er. / Tagsüber arbeitet er in der Firma, abends liest er. / Tagsüber arbeitet er in einer Firma, abends studiert er.
+这 只 猫 白天 睡觉 ， 晚上 玩 。 | Diese Katze schläft tagsüber und spielt abends. / Diese Katze schläft am Tag und spielt am Abend.
+我 早上 六 点 半 起床 。 | Ich stehe morgens um halb sieben auf. / Morgens stehe ich um halb sieben auf. | 早上 我 六 点 半 起床 。
+我们 七 点 半 去 看 电影 吧 。 | Lass uns um halb acht ins Kino gehen. / Lasst uns um halb acht einen Film sehen. / Gehen wir um halb acht ins Kino.
+早上 我 想 吃 包子 。 | Morgens möchte ich Baozi essen. / Am Morgen möchte ich Baozi essen. / Ich möchte morgens Baozi essen. | 我 早上 想 吃 包子 。
+这个 饭店 的 包子 非常 好吃 。 | Die Baozi in diesem Restaurant sind sehr lecker. / Die Baozi dieses Restaurants sind sehr lecker.
+这个 店 卖 手机 和 电脑 。 | Dieser Laden verkauft Handys und Computer. / Dieses Geschäft verkauft Handys und Computer. | 这个 店 卖 电脑 和 手机 。
+那边 有 一 个 新 店 。 | Dort drüben gibt es einen neuen Laden. / Dort drüben ist ein neues Geschäft. / Da drüben ist ein neuer Laden.
+你 要 去 哪 边 ？ | Auf welche Seite willst du? / In welche Richtung willst du?
+车 在 哪 边 ？ | Auf welcher Seite ist das Auto? / Auf welcher Seite steht das Auto?
+你 的 病 好 了 吗 ？ | Bist du wieder gesund? / Ist deine Krankheit vorbei?
+这 是 什么 病 ？ | Was für eine Krankheit ist das? / Welche Krankheit ist das?
+不客气 ， 我们 是 朋友 。 | Gern geschehen, wir sind Freunde. / Keine Ursache, wir sind Freunde. / Nichts zu danken, wir sind Freunde.
+不客气 ， 再见 ！ | Gern geschehen, auf Wiedersehen! / Gern geschehen, tschüss! / Bitte, auf Wiedersehen!
+你 会 唱 中文 歌 吗 ？ | Kannst du chinesische Lieder singen? / Kannst du ein chinesisches Lied singen?
+妹妹 在 房间 里 唱 歌 。 | Meine jüngere Schwester singt im Zimmer. / Die jüngere Schwester singt im Zimmer. / Meine kleine Schwester singt im Zimmer.
+你们 是 坐 出租车 来 的 吗 ？ | Seid ihr mit dem Taxi gekommen? / Seid ihr mit einem Taxi gekommen?
+出租车 到 了 。 | Das Taxi ist da. / Das Taxi ist angekommen.
+今天 很 冷 ， 你 要 多 穿 一点儿 。 | Heute ist es kalt, du musst dich wärmer anziehen. / Heute ist es sehr kalt, du musst dich etwas wärmer anziehen. / Heute ist es kalt, zieh dich etwas wärmer an.
+她 今天 穿 了 一 件 新 衣服 。 | Sie trägt heute ein neues Kleidungsstück. / Sie hat heute etwas Neues an. / Heute trägt sie ein neues Kleidungsstück. | 今天 她 穿 了 一 件 新 衣服 。
+我 晚上 给 你 打电话 。 | Ich rufe dich abends an. / Ich rufe dich am Abend an. / Ich rufe dich heute Abend an. | 晚上 我 给 你 打电话 。
+请 不要 在 这里 打电话 。 | Bitte telefonieren Sie hier nicht. / Bitte hier nicht telefonieren. / Bitte telefoniere hier nicht. | 请 不要 在 这儿 打电话 。
+你 的 家 真 大 ！ | Dein Zuhause ist wirklich groß! / Deine Wohnung ist wirklich groß! / Dein Haus ist wirklich groß! | 你 家 真 大 ！
+这个 苹果 很 大 。 | Dieser Apfel ist groß. / Dieser Apfel ist sehr groß. / Der Apfel ist groß.
+大家 都 认识 他 。 | Alle kennen ihn. / Jeder kennt ihn.
+大家 都 在 听 老师 说话 。 | Alle hören dem Lehrer zu. / Alle hören der Lehrerin zu. / Alle hören gerade dem Lehrer zu.
+你 在 哪个 大学 学习 ？ | An welcher Universität studierst du? / An welcher Uni studierst du?
+我 姐姐 是 大学生 。 | Meine ältere Schwester ist Studentin. / Meine große Schwester ist Studentin.
+大学生 都 很 忙 。 | Studenten sind alle sehr beschäftigt. / Alle Studenten sind sehr beschäftigt. / Studenten sind alle beschäftigt. / Studenten haben alle viel zu tun.
+今天 是 我 上班 的 第 一 天 。 | Heute ist mein erster Arbeitstag. / Heute ist mein erster Tag bei der Arbeit.
+请 大家 读 第 五 课 。 | Bitte lest alle Lektion fünf. / Bitte lesen Sie alle Lektion fünf. / Bitte lest alle die fünfte Lektion.
+我 弟弟 不 喜欢 上学 。 | Mein jüngerer Bruder geht nicht gern zur Schule. / Mein kleiner Bruder geht nicht gern zur Schule. / Mein jüngerer Bruder geht nicht gern in die Schule.
+弟弟 在 看 电视 。 | Mein jüngerer Bruder sieht fern. / Der jüngere Bruder sieht fern. / Mein kleiner Bruder schaut fern. / Mein jüngerer Bruder sieht gerade fern. | 弟弟 正在 看 电视 。
+电话 在 桌子 上 。 | Das Telefon steht auf dem Tisch. / Das Telefon ist auf dem Tisch. / Das Telefon liegt auf dem Tisch.
+有 你 的 电话 。 | Da ist ein Anruf für dich. / Telefon für dich. / Ein Anruf für dich.
+他 在 电脑 前 坐 了 五 个 小时 。 | Er hat fünf Stunden vor dem Computer gesessen. / Er saß fünf Stunden vor dem Computer.
+电影院 里 有 很 多 人 。 | Im Kino sind viele Leute. / Im Kino sind viele Menschen. / Es sind viele Leute im Kino.
+学校 那边 有 一 个 电影院 。 | Drüben bei der Schule gibt es ein Kino. / Bei der Schule drüben ist ein Kino. / Dort bei der Schule gibt es ein Kino.
+你 想 买 什么 东西 ？ | Was möchtest du kaufen? / Was willst du kaufen?
+桌子 上 的 东西 是 谁 的 ？ | Wem gehören die Sachen auf dem Tisch? / Wessen Sachen sind das auf dem Tisch?
+请 读 一下 这个 字 。 | Bitte lies dieses Zeichen vor. / Bitte lies dieses Schriftzeichen vor. / Bitte lesen Sie dieses Zeichen vor. / Bitte lies mal dieses Zeichen.
+我 女儿 喜欢 读书 。 | Meine Tochter liest gern. / Meine Tochter liest gerne. / Meine Tochter lernt gern.
+对 ， 这 是 我 的 。 | Ja, das ist meins. / Richtig, das ist meins. / Ja, das gehört mir. / Richtig, das gehört mir.
+你 写 的 字 都 对 。 | Die Zeichen, die du geschrieben hast, sind alle richtig. / Alle Zeichen, die du geschrieben hast, sind richtig. / Die Schriftzeichen, die du geschrieben hast, sind alle richtig.
+我 儿子 是 小学生 。 | Mein Sohn ist Grundschüler. / Mein Sohn geht in die Grundschule.
+她 儿子 今年 七 岁 。 | Ihr Sohn ist dieses Jahr sieben Jahre alt. / Ihr Sohn ist dieses Jahr sieben. / Ihr Sohn wird dieses Jahr sieben. | 她 的 儿子 今年 七 岁 。
+妈妈 做 的 饭 很 好吃 。 | Das Essen, das Mama kocht, ist lecker. / Mamas Essen ist lecker. / Mamas Essen schmeckt sehr gut. / Das Essen meiner Mutter ist lecker.
+我 不 想 吃 饭 。 | Ich möchte nichts essen. / Ich will nichts essen. / Ich möchte nicht essen.
+我们 在 哪个 饭店 吃 晚饭 ？ | In welchem Restaurant essen wir zu Abend?
+这 是 你们 的 房间 。 | Das ist euer Zimmer. / Das hier ist euer Zimmer.
+认识 你 ， 我 非常 高兴 。 | Ich freue mich sehr, dich kennenzulernen. / Es freut mich sehr, dich kennenzulernen.
+老师 今天 不 高兴 。 | Der Lehrer ist heute nicht froh. / Die Lehrerin ist heute nicht froh. / Der Lehrer hat heute schlechte Laune. | 今天 老师 不 高兴 。
+飞机 几 点 到 ？ | Wann kommt das Flugzeug an? / Um wie viel Uhr kommt das Flugzeug an? / Wann landet das Flugzeug?
+我 儿子 喜欢 飞机 。 | Mein Sohn mag Flugzeuge.
+现在 两 点 二 十 分 。 | Es ist zwanzig nach zwei. / Es ist jetzt zwanzig nach zwei. / Es ist zwei Uhr zwanzig. | 现在 是 两 点 二 十 分 。
+现在 九 点 五 十 分 。 | Es ist zehn vor zehn. / Es ist neun Uhr fünfzig. / Es ist jetzt zehn vor zehn. | 现在 是 九 点 五 十 分 。
+请 给 我 五 分钟 时间 。 | Bitte gib mir fünf Minuten Zeit. / Bitte geben Sie mir fünf Minuten Zeit. / Gib mir bitte fünf Minuten.
+我 休息 了 二 十 分钟 。 | Ich habe zwanzig Minuten Pause gemacht. / Ich habe mich zwanzig Minuten ausgeruht.
+他们 的 公司 很 大 。 | Ihre Firma ist groß. / Ihre Firma ist sehr groß. | 他们 公司 很 大 。
+你 做 什么 工作 ？ | Was arbeitest du? / Was machst du beruflich? / Was ist dein Beruf? | 你 的 工作 是 什么 ？
+这个 电脑 太 贵 了 。 | Dieser Computer ist zu teuer. / Der Computer ist zu teuer.
+这些 衣服 不 贵 。 | Diese Kleidung ist nicht teuer. / Diese Kleidungsstücke sind nicht teuer. / Diese Sachen zum Anziehen sind nicht teuer.
+他 的 女朋友 是 哪 国 人 ？ | Aus welchem Land kommt seine Freundin? / Woher kommt seine Freundin? | 他 女朋友 是 哪 国 人 ？
+您 是 哪 国 人 ？ | Aus welchem Land kommen Sie? / Woher kommen Sie?
+我 的 汉语 老师 是 中国 人 。 | Mein Chinesischlehrer ist Chinese. / Meine Chinesischlehrerin ist Chinesin. / Mein Chinesischlehrer kommt aus China.
+你 觉得 汉语 怎么样 ？ | Wie findest du Chinesisch? / Wie findest du die chinesische Sprache?
+这 本 书 不 好看 。 | Dieses Buch ist nicht gut. / Das Buch ist nicht gut. / Dieses Buch ist nicht lesenswert.
+你 的 新 衣服 真 好看 。 | Deine neue Kleidung ist wirklich hübsch. / Deine neue Kleidung sieht wirklich gut aus. / Deine neue Kleidung ist wirklich schön. | 你 的 新 衣服 真 漂亮 。
+你 的 名字 很 好听 。 | Dein Name klingt schön. / Dein Name klingt sehr schön. / Du hast einen schönen Namen.
+我 觉得 中文 歌 很 好听 。 | Ich finde, chinesische Lieder klingen schön. / Ich finde chinesische Lieder schön. / Ich finde, dass chinesische Lieder schön klingen.
+这个 小 狗 真 好玩儿 。 | Dieser kleine Hund ist wirklich lustig. / Der kleine Hund ist wirklich lustig. | 这 只 小 狗 真 好玩儿 。
+那里 好玩儿 吗 ？ | Ist es dort lustig? / Macht es dort Spaß? / Kann man dort Spaß haben? | 那儿 好玩儿 吗 ？
+今天 是 五 月 四 号 。 | Heute ist der 4. Mai. / Heute ist der vierte Mai. | 今天 是 五 月 四 日 。 / 今天 五 月 四 号 。
+你 几 号 去 中国 ？ | Am Wievielten fährst du nach China? / Am Wievielten fliegst du nach China? / An welchem Tag fliegst du nach China?
+我 和 姐姐 都 喜欢 猫 。 | Meine ältere Schwester und ich mögen beide Katzen. / Ich und meine ältere Schwester mögen beide Katzen. / Meine große Schwester und ich mögen Katzen.
+下班 后 你 做 什么 ？ | Was machst du nach der Arbeit? / Was machst du nach Feierabend? | 你 下班 后 做 什么 ？
+两 天 后 我 回 中国 。 | In zwei Tagen kehre ich nach China zurück. / In zwei Tagen fahre ich nach China zurück. / In zwei Tagen fliege ich zurück nach China. | 我 两 天 后 回 中国 。
+火车 几 点 开 ？ | Wann fährt der Zug ab? / Um wie viel Uhr fährt der Zug? / Wann fährt der Zug?
+我们 坐 火车 回 家 吧 。 | Lass uns mit dem Zug nach Hause fahren. / Lasst uns mit dem Zug nach Hause fahren. / Fahren wir mit dem Zug nach Hause.
+我 不 吃 鸡蛋 。 | Ich esse keine Eier.
+十 个 鸡蛋 多少 钱 ？ | Was kosten zehn Eier? / Wie viel kosten zehn Eier?
+你 的 家人 住 在 哪里 ？ | Wo wohnt deine Familie? | 你 的 家人 住 在 哪儿 ？ / 你 家人 住 在 哪里 ？
+明天 见 ！ | Bis morgen!
+我 很 想 见 你 。 | Ich möchte dich sehr gern sehen. / Ich möchte dich gern sehen. / Ich will dich unbedingt sehen. / Ich möchte dich unbedingt treffen.
+有 一 件 事 我 想 问 你 。 | Es gibt etwas, das ich dich fragen möchte. / Da ist etwas, das ich dich fragen möchte. / Ich möchte dich etwas fragen.
+你 会 做 饺子 吗 ？ | Kannst du Jiaozi machen? / Kannst du Teigtaschen machen? / Kannst du Jiaozi zubereiten?
+今天 晚饭 吃 饺子 。 | Heute gibt es zum Abendessen Jiaozi. / Heute Abend gibt es Jiaozi. / Zum Abendessen gibt es heute Teigtaschen. / Heute essen wir Jiaozi zu Abend.
+那个 小朋友 叫 什么 名字 ？ | Wie heißt das Kind dort? / Wie heißt das Kind da? / Wie heißt jenes Kind?
+妈妈 在 叫 你 。 | Mama ruft dich. / Mama ruft dich gerade. / Deine Mutter ruft dich.
+今年 的 雪 很 大 。 | Dieses Jahr schneit es viel. / Dieses Jahr gibt es viel Schnee. / Der Schneefall ist dieses Jahr stark.
+我 觉得 有点儿 冷 。 | Mir ist ein bisschen kalt. / Mir ist etwas kalt. / Ich finde es ein bisschen kalt.
+请 开 一下 电视 。 | Bitte schalte mal den Fernseher ein. / Bitte mach mal den Fernseher an. / Bitte schalten Sie den Fernseher ein. / Mach bitte den Fernseher an.
+妈妈 去 医院 看病 了 。 | Mama ist ins Krankenhaus zum Arzt gegangen. / Mama ist zum Arzt ins Krankenhaus gegangen. / Meine Mutter ist ins Krankenhaus zum Arzt gegangen.
+你 想 什么 时候 去 看病 ？ | Wann möchtest du zum Arzt gehen? / Wann willst du zum Arzt gehen?
+你 看见 我 的 手机 了 吗 ？ | Hast du mein Handy gesehen?
+我 没有 看见 你 。 | Ich habe dich nicht gesehen.
+这里 可以 坐 吗 ？ | Kann man hier sitzen? / Darf man hier sitzen? / Kann ich mich hierher setzen? / Darf ich hier sitzen? | 这儿 可以 坐 吗 ？
+我们 可以 坐 出租车 。 | Wir können ein Taxi nehmen. / Wir können mit dem Taxi fahren.
+今天 下午 没有 课 。 | Heute Nachmittag ist kein Unterricht. / Heute Nachmittag habe ich keinen Unterricht. / Heute Nachmittag haben wir keinen Unterricht.
+你 家 有 几 口 人 ？ | Wie viele Personen seid ihr in der Familie? / Wie viele Personen hat deine Familie? / Wie viele Leute gehören zu deiner Familie?
+我 喝 了 一 口 水 。 | Ich habe einen Schluck Wasser getrunken.
+这个 杯子 一 百 零 五 元 。 | Diese Tasse kostet 105 Yuan. / Dieses Glas kostet 105 Yuan. / Diese Tasse kostet hundertfünf Yuan. | 这个 杯子 一 百 零 五 块 。
+现在 是 八 点 零 五 分 。 | Es ist fünf nach acht. / Es ist acht Uhr fünf. / Es ist jetzt fünf nach acht. | 现在 八 点 零 五 分 。
+那个 店 不 卖 水果 。 | Der Laden dort verkauft kein Obst. / Das Geschäft dort verkauft kein Obst. / Jener Laden verkauft kein Obst.
+我 爸爸 工作 很 忙 。 | Mein Vater hat viel Arbeit. / Mein Vater ist bei der Arbeit sehr beschäftigt. / Mein Papa hat viel zu tun bei der Arbeit.
+没关系 ， 我 也 不 知道 。 | Macht nichts, ich weiß es auch nicht. / Kein Problem, ich weiß es auch nicht.
+没关系 ， 我 有 时间 。 | Macht nichts, ich habe Zeit. / Kein Problem, ich habe Zeit.
+我 没事 ， 你 呢 ？ | Mir geht es gut, und dir? / Bei mir ist alles in Ordnung, und bei dir? / Ich habe nichts zu tun, und du?
+今天 下午 我 没事 。 | Heute Nachmittag habe ich nichts vor. / Heute Nachmittag habe ich nichts zu tun. / Ich habe heute Nachmittag nichts vor. | 我 今天 下午 没事 。
+我 妹妹 在 上 中学 。 | Meine jüngere Schwester geht auf die Mittelschule. / Meine kleine Schwester geht auf die Mittelschule. / Meine jüngere Schwester besucht die Mittelschule.
+请 给 我 一些 米饭 。 | Bitte gib mir etwas Reis. / Bitte geben Sie mir etwas Reis. / Gib mir bitte etwas Reis.
+弟弟 不 爱 吃 米饭 。 | Mein jüngerer Bruder isst nicht gern Reis. / Der jüngere Bruder isst nicht gern Reis. / Mein kleiner Bruder isst nicht gern Reis.
+面包 多少 钱 一 个 ？ | Was kostet ein Brot? / Wie viel kostet ein Brot? / Was kostet das Brot pro Stück? | 一 个 面包 多少 钱 ？
+我 吃 了 两 个 面包 。 | Ich habe zwei Brote gegessen. / Ich habe zwei Brötchen gegessen.
+妈妈 做 的 面条儿 真 好吃 。 | Die Nudeln, die Mama macht, sind wirklich lecker. / Mamas Nudeln sind wirklich lecker. / Die Nudeln meiner Mutter sind wirklich lecker.
+中午 我们 吃 面条儿 吧 。 | Lass uns mittags Nudeln essen. / Lasst uns mittags Nudeln essen. / Essen wir mittags Nudeln. | 我们 中午 吃 面条儿 吧 。
+明年 他 也 来 中国 。 | Nächstes Jahr kommt er auch nach China. / Er kommt nächstes Jahr auch nach China. | 他 明年 也 来 中国 。
+我 女儿 明年 上学 。 | Meine Tochter kommt nächstes Jahr in die Schule. / Meine Tochter geht nächstes Jahr zur Schule. / Nächstes Jahr kommt meine Tochter in die Schule. | 明年 我 女儿 上学 。
+我们 在 哪里 见 ？ | Wo treffen wir uns? | 我们 在 哪儿 见 ？
+你 认识 哪些 汉字 ？ | Welche Schriftzeichen kennst du? / Welche chinesischen Schriftzeichen kennst du? / Welche chinesischen Zeichen kennst du?
+他 买 了 哪些 东西 ？ | Welche Sachen hat er gekauft? / Welche Dinge hat er gekauft?
+我 的 书 在 那里 。 | Mein Buch ist dort. / Mein Buch liegt dort. / Meine Bücher sind dort. | 我 的 书 在 那儿 。
+我 朋友 在 那儿 工作 。 | Mein Freund arbeitet dort. / Meine Freundin arbeitet dort. / Ein Freund von mir arbeitet dort. | 我 朋友 在 那里 工作 。
+那儿 的 天气 怎么样 ？ | Wie ist das Wetter dort? | 那里 的 天气 怎么样 ？
+那些 苹果 不 好吃 。 | Die Äpfel dort schmecken nicht. / Jene Äpfel schmecken nicht. / Die Äpfel da sind nicht lecker.
+那些 学生 在 做 什么 ？ | Was machen die Schüler dort? / Was machen die Studenten dort? / Was machen jene Schüler gerade?
+那个 男 学生 是 谁 ？ | Wer ist der Schüler dort? / Wer ist der Student dort? / Wer ist jener Schüler?
+我们 有 三 个 男 老师 。 | Wir haben drei Lehrer. / Wir haben drei männliche Lehrer.
+你 有 男朋友 吗 ？ | Hast du einen Freund?
+她 在 和 男朋友 打电话 。 | Sie telefoniert mit ihrem Freund. / Sie telefoniert gerade mit ihrem Freund. | 她 正在 和 男朋友 打电话 。
+我 的 杯子 呢 ？ | Wo ist meine Tasse? / Wo ist mein Glas? / Und meine Tasse? | 我 的 杯子 在 哪儿 ？ / 我 的 杯子 在 哪里 ？
+老师 ， 你好 ！ | Guten Tag, Herr Lehrer! / Guten Tag, Frau Lehrerin! / Hallo, Herr Lehrer!
+你好 ， 请问 你 是 医生 吗 ？ | Guten Tag, darf ich fragen, ob du Arzt bist? / Hallo, darf ich fragen, ob du Ärztin bist? / Hallo, entschuldige, bist du Arzt?
+我 在 中国 住 了 两 年 。 | Ich habe zwei Jahre in China gewohnt. / Ich habe zwei Jahre in China gelebt.
+我 学 了 一 年 汉语 。 | Ich habe ein Jahr Chinesisch gelernt. | 我 学 了 一 年 中文 。
+那个 女 医生 很 好 。 | Die Ärztin dort ist gut. / Die Ärztin da ist sehr gut. / Jene Ärztin ist sehr gut.
+我们 的 新 老师 是 女 的 。 | Unser neuer Lehrer ist eine Frau. / Unsere neue Lehrkraft ist eine Frau.
+他 女朋友 真 漂亮 。 | Seine Freundin ist wirklich schön. / Seine Freundin ist wirklich hübsch. | 他 的 女朋友 真 漂亮 。
+女士 ， 这 是 您 的 茶 。 | Hier ist Ihr Tee, meine Dame. / Meine Dame, das ist Ihr Tee. / Meine Dame, hier ist Ihr Tee.
+那个 女士 在 找 你 。 | Die Dame dort sucht dich. / Die Dame da sucht dich. / Jene Dame sucht dich.
+这里 的 水果 很 便宜 。 | Das Obst hier ist billig. / Das Obst hier ist sehr billig. / Das Obst hier ist günstig. | 这儿 的 水果 很 便宜 。
+便宜 一点儿 吧 ！ | Machen Sie es etwas billiger! / Mach es ein bisschen billiger! / Etwas billiger, bitte!
+那个 杯子 很 漂亮 。 | Die Tasse da ist schön. / Die Tasse dort ist sehr schön. / Das Glas dort ist schön. / Jene Tasse ist schön.
+你 几 点 起床 ？ | Um wie viel Uhr stehst du auf? / Wann stehst du auf?
+这个 手机 三 千 元 。 | Dieses Handy kostet dreitausend Yuan. / Dieses Handy kostet 3000 Yuan. | 这个 手机 三 千 块 。
+我们 学校 有 一 千 个 学生 。 | Unsere Schule hat tausend Schüler. / An unserer Schule gibt es tausend Schüler. / Unsere Schule hat 1000 Schüler.
+我 是 三 天 前 来 的 。 | Ich bin vor drei Tagen gekommen.
+请问 ， 您 叫 什么 名字 ？ | Darf ich fragen, wie Sie heißen? / Entschuldigung, wie heißen Sie? / Entschuldigen Sie, wie heißen Sie?
+去年 我 还 不 会 说 汉语 。 | Letztes Jahr konnte ich noch kein Chinesisch. / Letztes Jahr konnte ich noch kein Chinesisch sprechen. / Letztes Jahr sprach ich noch kein Chinesisch. | 去年 我 还 不 会 说 中文 。
+他 去年 在 大学 学习 。 | Er hat letztes Jahr an der Universität studiert. / Letztes Jahr studierte er an der Universität. | 去年 他 在 大学 学习 。
+水 太 热 了 。 | Das Wasser ist zu heiß.
+你 觉得 热 吗 ？ | Ist dir heiß? / Ist dir warm? / Findest du es heiß?
+十 月 一 日 我们 不 上课 。 | Am 1. Oktober haben wir keinen Unterricht. / Am ersten Oktober haben wir keinen Unterricht. | 我们 十 月 一 日 不 上课 。 / 十 月 一 号 我们 不 上课 。
+今天 是 一 月 二 日 。 | Heute ist der 2. Januar. / Heute ist der zweite Januar. | 今天 是 一 月 二 号 。
+那个 商店 的 东西 很 便宜 。 | Die Sachen in dem Geschäft dort sind billig. / Die Sachen in dem Laden da sind billig. / Die Sachen in jenem Geschäft sind sehr billig.
+妈妈 去 商店 买 牛奶 。 | Mama geht ins Geschäft Milch kaufen. / Mama geht in den Laden, um Milch zu kaufen. / Meine Mutter geht im Laden Milch kaufen.
+上课 了 ， 请 不要 说话 。 | Der Unterricht beginnt, bitte nicht reden. / Der Unterricht hat begonnen, bitte nicht sprechen. / Der Unterricht beginnt, bitte redet nicht.
+明天 上午 你 有 时间 吗 ？ | Hast du morgen Vormittag Zeit? | 你 明天 上午 有 时间 吗 ？
+上午 天气 很 好 ， 下午 下雨 了 。 | Vormittags war das Wetter gut, nachmittags hat es geregnet. / Am Vormittag war das Wetter schön, am Nachmittag hat es geregnet.
+今天 人 很 少 。 | Heute sind wenige Leute da. / Heute sind nur wenige Leute da. / Es sind heute wenig Leute da.
+这里 的 车 很 少 。 | Hier gibt es wenige Autos. / Hier sind nur wenige Autos. / Hier fahren wenige Autos.
+我 昨天 生病 了 。 | Ich war gestern krank. / Gestern war ich krank. / Ich bin gestern krank geworden. | 昨天 我 生病 了 。
+我 的 狗 生病 了 。 | Mein Hund ist krank. / Mein Hund ist krank geworden.
+你 什么 时候 有 时间 ？ | Wann hast du Zeit?
+你 找 我 有 什么 事 ？ | Was möchtest du von mir? / Weshalb suchst du mich? / Was willst du von mir?
+你 昨天 睡 了 几 个 小时 ？ | Wie viele Stunden hast du gestern geschlafen?
+弟弟 还 在 睡 。 | Mein jüngerer Bruder schläft noch. / Der jüngere Bruder schläft noch. / Mein kleiner Bruder schläft noch.
+我 十 点 睡觉 。 | Ich gehe um zehn schlafen. / Ich gehe um zehn Uhr schlafen. / Ich gehe um zehn ins Bett.
+桌子 上 有 四 个 杯子 。 | Auf dem Tisch stehen vier Gläser. / Auf dem Tisch stehen vier Tassen. / Auf dem Tisch sind vier Tassen.
+它 是 我 的 猫 。 | Das ist meine Katze. / Sie ist meine Katze.
+我 有 一 只 狗 ， 我 很 喜欢 它 。 | Ich habe einen Hund, ich mag ihn sehr. / Ich habe einen Hund und mag ihn sehr. / Ich habe einen Hund, den ich sehr mag.
+他们 在 外边 说话 。 | Sie unterhalten sich draußen. / Sie reden draußen. / Draußen unterhalten sie sich.
+这些 猫 是 我 的 ， 它们 都 很 小 。 | Diese Katzen gehören mir, sie sind alle klein. / Diese Katzen sind meine, sie sind alle klein. / Diese Katzen gehören mir, sie sind alle sehr klein.
+我 喜欢 狗 ， 它们 很 好玩儿 。 | Ich mag Hunde, sie sind lustig. / Ich mag Hunde, sie sind sehr lustig.
+她们 是 我 的 同学 。 | Sie sind meine Mitschülerinnen. / Das sind meine Mitschülerinnen.
+她们 都 会 唱 歌 。 | Sie können alle singen. / Sie alle können singen.
+我 喜欢 听 歌 。 | Ich höre gern Lieder. / Ich höre gern Musik. / Ich höre gerne Lieder.
+对不起 ， 我 没有 听见 。 | Entschuldigung, ich habe es nicht gehört. / Tut mir leid, ich habe es nicht gehört. / Entschuldigung, das habe ich nicht gehört.
+我 听见 有 人 在 说话 。 | Ich höre jemanden sprechen. / Ich höre, dass jemand spricht. / Ich habe jemanden reden hören. / Ich höre jemanden reden.
+我 和 同学 去 看 电影 。 | Ich gehe mit Mitschülern ins Kino. / Ich gehe mit einem Mitschüler ins Kino. / Ich gehe mit meinen Mitschülern einen Film sehen.
+医院 外 有 很 多 出租车 。 | Vor dem Krankenhaus stehen viele Taxis. / Vor dem Krankenhaus gibt es viele Taxis. / Draußen vor dem Krankenhaus sind viele Taxis.
+我 家 外 有 一 个 书店 。 | Vor meinem Haus gibt es eine Buchhandlung. / Vor meinem Haus ist eine Buchhandlung.
+对不起 ， 我 来 晚 了 。 | Entschuldigung, ich bin zu spät. / Entschuldigung, ich bin zu spät gekommen. / Tut mir leid, ich komme zu spät. / Tut mir leid, dass ich zu spät komme.
+现在 很 晚 了 ， 你 去 睡觉 吧 。 | Es ist schon spät, geh schlafen. / Es ist jetzt sehr spät, geh schlafen. / Es ist spät, geh ins Bett.
+喂 ， 你 在 哪儿 ？ | Hallo, wo bist du? | 喂 ， 你 在 哪里 ？
+喂 ， 你 能 听见 我 说话 吗 ？ | Hallo, kannst du mich hören? / Hallo, kannst du mich sprechen hören? / Hallo, hörst du mich?
+你 可以 去 问 老师 。 | Du kannst den Lehrer fragen. / Du kannst die Lehrerin fragen. / Du kannst den Lehrer fragen gehen.
+你 有 什么 问题 ？ | Was für eine Frage hast du? / Welche Frage hast du? / Welche Fragen hast du? / Was hast du für ein Problem?
+这个 问题 我 不 会 。 | Diese Frage kann ich nicht beantworten. / Diese Aufgabe kann ich nicht.
+你 几 点 吃 午饭 ？ | Um wie viel Uhr isst du zu Mittag? / Wann isst du zu Mittag?
+午饭 我 吃 了 米饭 和 菜 。 | Zum Mittagessen habe ich Reis und Gemüse gegessen. / Mittags habe ich Reis und Gemüse gegessen. / Ich habe zu Mittag Reis und Gemüse gegessen.
+猫 在 椅子 下 。 | Die Katze ist unter dem Stuhl. / Die Katze sitzt unter dem Stuhl. / Die Katze liegt unter dem Stuhl.
+下 个 星期 我 去 中国 。 | Nächste Woche fahre ich nach China. / Nächste Woche fliege ich nach China. / Nächste Woche reise ich nach China. | 我 下 个 星期 去 中国 。
+明天 会 下雨 吗 ？ | Wird es morgen regnen? / Regnet es morgen?
+爸爸 还 没有 下班 。 | Papa hat noch nicht Feierabend. / Papa hat noch keinen Feierabend. / Mein Vater hat noch nicht Feierabend.
+你们 几 点 下课 ？ | Um wie viel Uhr habt ihr Unterrichtsschluss? / Wann ist euer Unterricht zu Ende? / Wann habt ihr Schulschluss?
+下课 了 ， 我们 去 玩 吧 。 | Der Unterricht ist aus, lass uns spielen gehen. / Der Unterricht ist zu Ende, lasst uns spielen gehen. / Der Unterricht ist vorbei, gehen wir spielen.
+先生 ， 这 是 您 的 房间 。 | Mein Herr, das ist Ihr Zimmer. / Das ist Ihr Zimmer, mein Herr.
+她 先生 是 老师 。 | Ihr Mann ist Lehrer. / Ihr Ehemann ist Lehrer. | 她 的 先生 是 老师 。
+小朋友 们 在 学 写 字 。 | Die Kinder lernen schreiben. / Die Kinder lernen gerade schreiben. / Die Kinder lernen Schriftzeichen schreiben.
+我 妈妈 在 小学 工作 。 | Meine Mutter arbeitet in einer Grundschule. / Meine Mutter arbeitet an einer Grundschule. / Meine Mutter arbeitet in der Grundschule.
+你 的 小学 在 哪儿 ？ | Wo ist deine Grundschule? | 你 的 小学 在 哪里 ？
+这些 小学生 在 唱 歌 。 | Diese Grundschüler singen. / Diese Grundschüler singen gerade.
+他 买 了 些 东西 。 | Er hat ein paar Sachen gekauft. / Er hat einige Sachen gekauft. | 他 买 了 一些 东西 。
+请 喝 些 水 。 | Bitte trink etwas Wasser. / Bitte trinken Sie etwas Wasser. / Trink bitte etwas Wasser.
+谢谢 您 ， 老师 ！ | Danke, Herr Lehrer! / Danke, Frau Lehrerin! / Ich danke Ihnen, Herr Lehrer! / Vielen Dank, Herr Lehrer!
+谢谢 大家 ！ | Danke an alle! / Vielen Dank an alle! / Ich danke euch allen! / Danke euch allen!
+一 个 星期 有 七 天 。 | Eine Woche hat sieben Tage.
+星期日 我 在 家 休息 。 | Am Sonntag ruhe ich mich zu Hause aus. / Sonntags ruhe ich mich zu Hause aus. / Ich ruhe mich am Sonntag zu Hause aus. | 我 星期日 在 家 休息 。 / 星期天 我 在 家 休息 。
+星期日 书店 开 吗 ？ | Hat die Buchhandlung sonntags geöffnet? / Hat die Buchhandlung am Sonntag offen? / Ist die Buchhandlung am Sonntag geöffnet? | 书店 星期日 开 吗 ？ / 星期天 书店 开 吗 ？
+星期天 你 想 做 什么 ？ | Was möchtest du am Sonntag machen? / Was willst du am Sonntag machen? | 你 星期天 想 做 什么 ？ / 星期日 你 想 做 什么 ？
+我 星期天 去 看 爸爸 妈妈 。 | Am Sonntag besuche ich meine Eltern. / Ich besuche am Sonntag meine Eltern. / Am Sonntag besuche ich Mama und Papa. | 星期天 我 去 看 爸爸 妈妈 。
+外边 的 雪 真 漂亮 。 | Der Schnee draußen ist wirklich schön. | 外边 的 雪 真 好看 。
+苹果 你 吃 一半 ， 我 吃 一半 。 | Du isst die eine Hälfte vom Apfel, ich die andere. / Du isst den halben Apfel und ich die andere Hälfte. / Vom Apfel isst du die Hälfte und ich die Hälfte.
+这 本 书 我 看 了 一半 。 | Ich habe die Hälfte dieses Buches gelesen. / Ich habe dieses Buch zur Hälfte gelesen. / Dieses Buch habe ich zur Hälfte gelesen.
+请 坐 在 椅子 上 。 | Bitte setz dich auf den Stuhl. / Bitte setzen Sie sich auf den Stuhl. / Setz dich bitte auf den Stuhl.
+他 有 一些 中国 朋友 。 | Er hat einige chinesische Freunde. / Er hat ein paar chinesische Freunde.
+有的 学生 会 写 汉字 ， 有的 不 会 。 | Manche Schüler können chinesische Zeichen schreiben, manche nicht. / Manche Schüler können Schriftzeichen schreiben, manche nicht. / Einige Schüler können Schriftzeichen schreiben, andere nicht.
+有的 商店 星期日 不 开 。 | Manche Geschäfte haben sonntags nicht geöffnet. / Manche Läden haben am Sonntag nicht offen. / Manche Geschäfte sind sonntags geschlossen.
+这 件 衣服 有点儿 贵 。 | Dieses Kleidungsstück ist etwas teuer. / Dieses Kleidungsstück ist ein bisschen teuer. / Diese Kleidung ist ein bisschen teuer.
+有些 字 我 不 认识 。 | Manche Zeichen kenne ich nicht. / Einige Schriftzeichen kenne ich nicht. / Manche Schriftzeichen kenne ich nicht. | 有的 字 我 不 认识 。
+有些 人 不 喜欢 猫 。 | Manche Leute mögen keine Katzen. / Einige Leute mögen keine Katzen. / Manche Menschen mögen keine Katzen. | 有的 人 不 喜欢 猫 。
+今天 的 雨 很 小 。 | Der Regen ist heute schwach. / Heute regnet es nur leicht. / Heute regnet es wenig.
+明天 上午 有 雨 。 | Morgen Vormittag regnet es. / Morgen Vormittag gibt es Regen.
+我 想 再 睡 一下 。 | Ich möchte noch ein bisschen schlafen. / Ich möchte noch kurz schlafen. / Ich will noch ein bisschen schlafen.
+请 再 给 我 一 个 包子 。 | Bitte gib mir noch ein Baozi. / Bitte geben Sie mir noch ein Baozi. / Gib mir bitte noch ein Baozi.
+老师 再见 ！ | Auf Wiedersehen, Herr Lehrer! / Auf Wiedersehen, Frau Lehrerin! / Tschüss, Herr Lehrer!
+六 点 起床 太 早 了 。 | Um sechs aufzustehen ist zu früh. / Um sechs Uhr aufzustehen ist zu früh. / Es ist zu früh, um sechs aufzustehen.
+老师 早 ！ | Guten Morgen, Herr Lehrer! / Guten Morgen, Frau Lehrerin!
+你 早饭 吃 什么 ？ | Was isst du zum Frühstück? / Was frühstückst du? | 早饭 你 吃 什么 ？
+早饭 在 桌子 上 。 | Das Frühstück steht auf dem Tisch. / Das Frühstück ist auf dem Tisch.
+这个 菜 怎么 做 ？ | Wie macht man dieses Gericht? / Wie kocht man dieses Gericht? / Wie bereitet man dieses Gericht zu?
+你 怎么 去 学校 ？ | Wie kommst du zur Schule? / Wie fährst du zur Schule? / Wie gehst du zur Schule?
+请 来 这边 。 | Bitte kommen Sie hierher. / Bitte komm hierher. / Komm bitte hierher.
+这边 的 饭店 很 贵 。 | Die Restaurants hier sind teuer. / Die Restaurants hier sind sehr teuer. / Das Restaurant hier ist teuer.
+你 在 这儿 做 什么 ？ | Was machst du hier? / Was tust du hier? | 你 在 这里 做 什么 ？
+这儿 的 人 都 很 好 。 | Die Leute hier sind alle nett. / Die Menschen hier sind alle sehr nett. / Die Leute hier sind alle gut. | 这里 的 人 都 很 好 。
+我 正在 吃 饭 。 | Ich esse gerade. / Ich bin gerade beim Essen. | 我 在 吃 饭 。
+老师 正在 上课 。 | Der Lehrer unterrichtet gerade. / Die Lehrerin unterrichtet gerade. / Der Lehrer hat gerade Unterricht. | 老师 在 上课 。
+他 家 有 三 只 狗 。 | Seine Familie hat drei Hunde. / Sie haben zu Hause drei Hunde. / Bei ihm zu Hause gibt es drei Hunde.
+你 知道 他 住 在 哪儿 吗 ？ | Weißt du, wo er wohnt? | 你 知道 他 住 在 哪里 吗 ？ / 你 知道 他 住 哪儿 吗 ？
+你 中午 休息 吗 ？ | Machst du mittags Pause? / Ruhst du dich mittags aus? | 中午 你 休息 吗 ？
+那个 中学 有 很 多 学生 。 | Die Mittelschule dort hat viele Schüler. / Jene Mittelschule hat viele Schüler. / An der Mittelschule dort gibt es viele Schüler.
+我 弟弟 是 中学生 。 | Mein jüngerer Bruder ist Mittelschüler. / Mein kleiner Bruder ist Mittelschüler. / Mein jüngerer Bruder geht auf die Mittelschule.
+中学生 七 点 上学 。 | Die Mittelschüler gehen um sieben Uhr zur Schule. / Mittelschüler gehen um sieben zur Schule.
+我 不 会 做饭 。 | Ich kann nicht kochen.
+今天 谁 做饭 ？ | Wer kocht heute? | 谁 今天 做饭 ？
+哥哥 在 学 开车 。 | Mein älterer Bruder lernt Auto fahren. / Mein großer Bruder lernt gerade Auto fahren. / Der ältere Bruder lernt Auto fahren. | 哥哥 正在 学 开车 。
+超市 里 有 很 多 东西 。 | Im Supermarkt gibt es viele Sachen. / Im Supermarkt gibt es viele Dinge. / Es gibt viele Sachen im Supermarkt.

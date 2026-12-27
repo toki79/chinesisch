@@ -31,7 +31,8 @@ const store = {
 
 let mode = store.get('mode', 'mix'); // gewählt: gemischt oder eine feste Richtung
 let direction = 'zh-de'; // Richtung des aktuellen Satzes
-let current = null;
+let current = null; // Satz
+let card = null; // oder ein einzelnes Wort
 let answered = false; // gewertet
 let spoken = false; // Antwort kommt unverändert aus der Spracherkennung
 let spokenTones = null; // dazu das Ergebnis der Tonprüfung
@@ -39,6 +40,8 @@ let solved = false; // Lösung ist zu sehen
 let settings = null;
 let free = false; // weiterüben, obwohl nichts fällig ist
 const looked = new Set(); // nachgeschlagene Wörter im aktuellen Satz
+const missed = new Set(); // nach dem Aufdecken als fehlend markiert
+let onMissed = null; // aktualisiert die Knöpfe, solange man das eigene Urteil noch gibt
 
 let lastStats = null;
 function showStats(s) {
@@ -176,7 +179,7 @@ function sentenceView(sentence, { veiled = false, onLook } = {}) {
       el('span', { className: 'py', textContent: t.pinyin }),
       el('span', { className: 'zh', textContent: t.hanzi }));
     button.addEventListener('click', () => {
-      onLook?.(t.hanzi);
+      onLook?.(t.hanzi, button);
       if (row.classList.contains('veiled') && !button.classList.contains('open')) {
         button.classList.add('open');
         return;
@@ -190,8 +193,53 @@ function sentenceView(sentence, { veiled = false, onLook } = {}) {
   return el('div', {}, row, hint, speechBar(sentence));
 }
 
+// Vor dem Aufdecken gilt ein Tippen als Nachschlagen, danach markiert es, was gefehlt hat.
+function tapWord(word, button) {
+  if (!solved) {
+    looked.add(word);
+  } else if (onMissed) {
+    if (!missed.delete(word)) missed.add(word);
+    button.classList.toggle('gap', missed.has(word));
+    onMissed();
+  }
+}
+
+function renderCard() {
+  const reading = card.direction === 'zh-de';
+  const word = { hanzi: card.hanzi, tokens: [card] };
+  const actions = el('div', { className: 'actions' });
+  const show = el('button', { type: 'button', className: 'primary', textContent: 'Aufdecken' });
+  actions.append(show);
+  const box = $('task');
+  const kind = el('p', { className: 'muted kind', textContent: `Einzelnes Wort · ${reading ? 'Lesen: Was heißt das?' : 'Sagen: Wie heißt das auf Chinesisch?'}` });
+  const question = reading ? el('div', { className: 'sentence', lang: 'zh-CN' }, el('span', { textContent: card.hanzi }))
+    : el('p', { className: 'german', textContent: card.german });
+  box.replaceChildren(kind, question, actions);
+  show.addEventListener('click', () => {
+    const rate = (label, known) => {
+      const b = el('button', { type: 'button', textContent: label });
+      b.addEventListener('click', async () => {
+        for (const other of actions.children) other.disabled = true;
+        try {
+          await api('card', { wordId: card.id, direction: card.direction, known });
+          await next();
+        } catch (error) {
+          for (const other of actions.children) other.disabled = false;
+          showError(error.message);
+        }
+      });
+      return b;
+    };
+    actions.replaceChildren(rate('Gewusst', true), rate('Nicht gewusst', false));
+    box.replaceChildren(kind, el('p', { className: 'german', textContent: card.german }), sentenceView(word), actions);
+    actions.firstChild.focus();
+  });
+}
+
 function renderTask() {
-  if (!current) {
+  if (card) {
+    renderCard();
+  } else if (!current) {
     const more = el('button', { type: 'button', textContent: 'Trotzdem weiterüben' });
     more.addEventListener('click', () => { free = true; next(); });
     const s = lastStats;
@@ -202,7 +250,7 @@ function renderTask() {
     );
   } else if (direction === 'zh-de') {
     $('task').replaceChildren(el('p', { className: 'muted kind', textContent: 'Lesen: Was heißt das auf Deutsch?' }),
-      sentenceView(current, { veiled: !solved, onLook: (word) => { if (!solved) looked.add(word); } }));
+      sentenceView(current, { veiled: !solved, onLook: tapWord }));
   } else {
     $('task').replaceChildren(el('p', { className: 'muted kind', textContent: 'Sagen: Wie heißt das auf Chinesisch?' }),
       el('p', { className: 'german', textContent: current.german[0] }));
@@ -229,7 +277,8 @@ async function next() {
   try {
     const data = await api(`next?direction=${mode}${free ? '&free=1' : ''}`);
     current = data.sentence;
-    direction = current?.direction ?? direction;
+    card = data.card;
+    direction = (current ?? card)?.direction ?? direction;
     showStats(data.stats);
   } catch (error) {
     showError(error.message);
@@ -238,12 +287,15 @@ async function next() {
   answered = false;
   solved = false;
   looked.clear();
+  missed.clear();
+  onMissed = null;
   $('result').hidden = true;
   $('answer').value = '';
   $('answer').readOnly = false;
   $('answer-form').querySelector('.actions').hidden = false;
   renderTask();
-  $('answer').focus();
+  if (card) $('task').querySelector('.primary').focus();
+  else $('answer').focus();
 }
 
 const URTEIL = { richtig: 'Richtig!', fast: 'Fast richtig', falsch: 'Noch nicht richtig', offen: 'Vergleiche selbst' };
@@ -272,12 +324,18 @@ function showResult(result) {
   const box = $('result');
   box.className = `card result ${result.verdict}`;
   const actions = el('div', { className: 'actions' });
+  onMissed = null;
   if (self) {
-    for (const [verdict, label] of [['richtig', labels[0]], ['falsch', labels[1]]]) {
+    const [good, bad] = [['richtig', labels[0]], ['falsch', labels[1]]].map(([verdict, label]) => {
       const b = el('button', { type: 'button', textContent: label });
-      b.addEventListener('click', () => submit({ selfVerdict: verdict }));
+      b.addEventListener('click', () => submit({ selfVerdict: verdict, wrongWords: [...missed] }));
       actions.append(b);
-    }
+      return b;
+    });
+    onMissed = () => {
+      good.hidden = missed.size > 0;
+      bad.textContent = missed.size ? `Gefehlt: ${[...missed].join('、')}` : labels[1];
+    };
   } else {
     const b = el('button', { type: 'button', className: 'primary', textContent: 'Weiter' });
     b.addEventListener('click', next);
@@ -291,11 +349,12 @@ function showResult(result) {
     spokenTones ? el('div', { className: 'hint' }, 'Deine Aussprache:', ...spokenResult(spokenTones)) : null,
     result.correction ? el('p', { textContent: `Deine Antwort berichtigt: ${result.correction}` }) : null,
     direction === 'de-zh'
-      ? sentenceView(result.sentence)
+      ? sentenceView(result.sentence, { onLook: tapWord })
       : el('p', { textContent: `Musterlösung: ${result.solutions[0]}` }),
     result.solutions.length > 1
       ? el('p', { className: 'muted', textContent: `Auch richtig: ${result.solutions.slice(1, 4).join(' / ')}` }) : null,
     result.sentence.fromAi ? el('p', { className: 'muted', textContent: 'Diesen Satz hat die KI geschrieben.' }) : null,
+    self ? el('p', { className: 'muted', textContent: 'Fehlten nur einzelne Wörter? Tippe sie im Satz an, dann übst du nur diese.' }) : null,
     actions,
   ].filter(Boolean));
   box.hidden = false;
@@ -315,7 +374,11 @@ async function submit(extra = {}) {
       return;
     }
     solved = true;
-    $('task').querySelector('.veiled')?.classList.remove('veiled');
+    const veiled = $('task').querySelector('.veiled');
+    if (veiled) {
+      veiled.classList.remove('veiled');
+      veiled.nextSibling.textContent = 'Tippe auf ein Wort, um seine Bedeutung zu sehen.';
+    }
     answered = result.verdict !== 'offen';
     $('answer').readOnly = true;
     $('answer-form').querySelector('.actions').hidden = true;

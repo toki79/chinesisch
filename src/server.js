@@ -94,7 +94,10 @@ async function answer(db, userId, input) {
   let result;
   if (input.selfVerdict) {
     pruefe(['richtig', 'falsch'].includes(input.selfVerdict), 'Unbekanntes Urteil.');
-    result = { verdict: input.selfVerdict, judgedBy: 'selbst' };
+    const wrongWords = Array.isArray(input.wrongWords) ? input.wrongWords.map(String) : [];
+    // Fehlten nur einzelne Wörter, gelten die übrigen als gewusst.
+    const some = input.selfVerdict === 'falsch' && sentence.tokens.some((t) => t.id && wrongWords.includes(t.hanzi));
+    result = some ? { verdict: 'fast', wrongWords, judgedBy: 'selbst' } : { verdict: input.selfVerdict, judgedBy: 'selbst' };
   } else if (!text) {
     // Im Kopf übersetzt: erst die Lösung zeigen, gewertet wird mit dem eigenen Urteil.
     result = { verdict: 'offen', revealed: true };
@@ -188,10 +191,17 @@ export function createApp(db, recognition, voice, toneModel) {
     'GET /api/next': (user, _req, url) => {
       const direction = url.searchParams.get('direction');
       pruefe(direction === 'mix' || lernen.RICHTUNGEN.includes(direction), 'Unbekannte Richtung.');
-      const sentence = lernen.nextSentence(db, user, { direction, free: url.searchParams.get('free') === '1' });
-      return { sentence, stats: lernen.stats(db, user) };
+      const task = lernen.nextTask(db, user, { direction, free: url.searchParams.get('free') === '1' });
+      return { ...task, stats: lernen.stats(db, user) };
     },
     'POST /api/answer': async (user, req) => answer(db, user, await readJson(req)),
+    'POST /api/card': async (user, req) => {
+      const { wordId, direction, known } = await readJson(req);
+      pruefe(lernen.RICHTUNGEN.includes(direction), 'Unbekannte Richtung.');
+      pruefe(typeof known === 'boolean', 'Unbekanntes Urteil.');
+      pruefe(lernen.recordCard(db, user, Number(wordId), direction, known), 'Dieses Wort lernst du noch nicht.', 404);
+      return { stats: lernen.stats(db, user) };
+    },
     'POST /api/override': async (user, req) => {
       const { attemptId, verdict } = await readJson(req);
       pruefe(['richtig', 'falsch'].includes(verdict), 'Unbekanntes Urteil.');

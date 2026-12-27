@@ -111,6 +111,21 @@ const MIGRATIONS = [
    );
    CREATE INDEX reviews_attempt ON reviews (attempt_id);
    CREATE INDEX reviews_word ON reviews (user_id, word_id, skill)`,
+  // 6: Bewertungen einzelner Wortkarten gehören zu keinem Satz
+  `CREATE TABLE reviews_neu (
+     id INTEGER PRIMARY KEY,
+     attempt_id INTEGER REFERENCES attempts(id) ON DELETE CASCADE, -- NULL: Wortkarte
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     word_id INTEGER NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+     skill TEXT NOT NULL,
+     grade TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   INSERT INTO reviews_neu SELECT * FROM reviews;
+   DROP TABLE reviews;
+   ALTER TABLE reviews_neu RENAME TO reviews;
+   CREATE INDEX reviews_attempt ON reviews (attempt_id);
+   CREATE INDEX reviews_word ON reviews (user_id, word_id, skill)`,
 ];
 
 function migrate(db) {

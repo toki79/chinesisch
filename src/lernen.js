@@ -9,6 +9,8 @@ const PAUSE_ENDET = 60 * 60_000; // ... außer die letzte Übung ist über eine 
 const ABSTAENDE = [0, 1, 3, 7, 16, 35, 90]; // Tage bis zur nächsten Wiederholung, je Stufe
 const BEKANNT_AB = 3; // ab dieser Stufe gilt ein Wort als bekannt
 const KURZ = 10 * 60_000; // unsichere Wörter kommen nach zehn Minuten wieder
+const KARTE_NACH = 3; // so viele Aufgaben nach dem Fehler kommt das Wort als Karte
+const WENIG_UNSICHER = 3;
 const MAX_UNSICHER = 10; // erst wenn weniger Wörter unsicher sind, kommen neue dazu
 
 const startOfDay = (now, days = 0) => {
@@ -40,6 +42,41 @@ export function sentenceWithWords(db, userId, id) {
   };
 }
 
+// Die nächste Aufgabe: ein Satz oder ein einzelnes Wort, das gerade gefehlt hat. Zwei Karten
+// hintereinander gibt es nur, wenn sonst nichts zu üben ist.
+export function nextTask(db, userId, options = {}) {
+  const { direction = 'mix' } = options;
+  const cards = pendingCards(db, userId).filter((c) => direction === 'mix' || c.direction === direction);
+  const last = db.prepare('SELECT attempt_id FROM reviews WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId);
+  const ripe = cards.find((c) => c.since >= KARTE_NACH);
+  if (ripe && last.attempt_id !== null) return { card: ripe, sentence: null };
+  const sentence = nextSentence(db, userId, { ...options, free: false });
+  const card = sentence ? null : ripe ?? cards[0] ?? null;
+  return { card, sentence: sentence ?? (card || !options.free ? null : nextSentence(db, userId, options)) };
+}
+
+// Falsche oder neu nachgeschlagene Wörter, die seitdem weder im Satz noch als Karte gewusst wurden, die ältesten zuerst.
+// since zählt die Aufgaben seitdem.
+function pendingCards(db, userId) {
+  const rows = db.prepare(`SELECT r.skill, w.id, w.hanzi, w.pinyin, w.german,
+      (SELECT count(DISTINCT ifnull(x.attempt_id, -x.id)) FROM reviews x
+        WHERE x.user_id = r.user_id AND x.id > r.id AND (x.attempt_id IS NULL OR x.attempt_id IS NOT r.attempt_id)) AS since
+    FROM user_words uw
+    JOIN reviews r ON r.id = (SELECT max(id) FROM reviews WHERE user_id = uw.user_id AND word_id = uw.word_id AND skill = uw.skill)
+    JOIN words w ON w.id = uw.word_id
+    WHERE uw.user_id = ? AND (r.grade = 'fehler' OR r.grade = 'unsicher' AND uw.box = 0) ORDER BY r.id`).all(userId);
+  return rows.map(({ skill, ...word }) => ({ ...word, direction: RICHTUNGEN.find((d) => FERTIGKEITEN[d] === skill) }));
+}
+
+// Die Karte frischt nur auf. Ob das Wort sitzt, zeigt erst der nächste Satz, also bleibt der Lernstand gleich.
+export function recordCard(db, userId, wordId, direction, known, now = new Date()) {
+  const skill = FERTIGKEITEN[direction];
+  if (!db.prepare('SELECT 1 FROM user_words WHERE user_id = ? AND word_id = ? AND skill = ?').get(userId, wordId, skill)) return false;
+  db.prepare('INSERT INTO reviews (user_id, word_id, skill, grade, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(userId, wordId, skill, known ? 'gut' : 'fehler', now.toISOString());
+  return true;
+}
+
 // Reihenfolge: fällige Wörter, dann neue. Sitzen zu viele Wörter noch nicht, kommen erst diese dran.
 // Mit free geht es am Ende mit schon bekannten Sätzen weiter. Bei 'mix' wechseln sich die Richtungen ab,
 // und ins Chinesische geht es erst mit Wörtern, die beim Lesen schon sitzen.
@@ -66,8 +103,8 @@ export function nextSentence(db, userId, { direction = 'mix', free = false, now 
     }
     return best;
   };
-  const review = (s) => s.unknown * 50 - (s.due + s.shaky) * 10 + s.seen * 3;
-  const introduce = (s) => s.unknown * 10 - s.shaky * 5;
+  // Lieber ein anderer Satz als der, in dem das Wort eben gefehlt hat
+  const review = (s) => s.unknown * 50 - (s.due + s.shaky) * 10 + s.seen * 3 + (lastHour.has(s.id) ? 15 : 0);
   const familiar = (s) => s.seen * 3;
 
   // Die Stufen einer Richtung, die dringendste zuerst
@@ -78,12 +115,17 @@ export function nextSentence(db, userId, { direction = 'mix', free = false, now 
       unknown: words.filter((w) => !mine.has(w)).length,
       due: words.filter((w) => mine.get(w)?.due_at <= nowIso).length,
       shaky: words.filter((w) => mine.get(w)?.box === 0).length,
+      waiting: words.filter((w) => mine.get(w)?.box === 0 && mine.get(w).due_at > nowIso).length,
       seen: counts.get(`${dir} ${id}`) ?? 0,
       // Gerade gelesene Sätze wären ins Chinesische nur nachgesprochen.
       ready: !mix || dir === 'zh-de' || (!lastHour.has(id) && words.every((w) => states.lesen.get(w)?.status === 'bekannt')),
     }));
     const rested = all.filter((s) => !recent.has(s.id));
     const shaky = [...mine.values()].filter((w) => w.box === 0).length;
+    // Wer fast alles kann, bekommt zwei neue Wörter auf einmal, sonst eines.
+    const target = shaky < WENIG_UNSICHER ? 2 : 1;
+    // Eben erst Verfehltes soll ruhen: zuerst die Karte, dann ein anderer Satz.
+    const introduce = (s) => Math.abs(s.unknown - target) * 10 + (s.waiting - s.due) * 5;
     const known = all.filter((s) => s.unknown === 0);
     return [
       () => pick(rested.filter((s) => s.due > 0 && s.unknown === 0), review),

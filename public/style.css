@@ -49,6 +49,7 @@ form p { margin: 0; }
 .veiled .word:not(.open) .py { visibility: hidden; }
 .kind { margin: 0 0 .75rem; }
 .word.neu .zh { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: .2em; }
+.word.gap .zh { color: var(--bad); text-decoration: underline 2px; text-underline-offset: .2em; }
 .word.active { background: var(--bg); }
 .german { font-size: 1.5rem; margin: 0; }
 .hint { min-height: 1.5em; margin: .9rem 0 0; color: var(--muted); font-size: .95rem; }
@@ -59,6 +60,7 @@ form p { margin: 0; }
 .falsch .verdict { color: var(--bad); }
 .result .actions { margin-top: 1rem; }
 .gloss { margin: .75rem 0 0; padding: 0; list-style: none; font-size: .95rem; }
+#task > .actions { margin-top: 1rem; }
 #words { list-style: none; padding: 0; margin: 0; }
 #words li { display: grid; grid-template-columns: 5.5rem 7.5rem 1fr auto; gap: .75rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--line); }
 #words .zh { font-size: 1.4rem; border: 0; background: none; padding: 0; text-align: left; }

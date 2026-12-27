@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { isWord, openDb, parseSentences } from '../src/db.js';
 import { parseJson } from '../src/ki.js';
-import { addAiSentences, checkLocally, listWords, nextSentence, overrideAttempt, recordAttempt, sentenceWithWords, setWordStatus, stats } from '../src/lernen.js';
+import { addAiSentences, checkLocally, listWords, nextSentence, nextTask, overrideAttempt, recordAttempt, recordCard, sentenceWithWords, setWordStatus, stats } from '../src/lernen.js';
 import { createRecognition, readWav } from '../src/erkennung.js';
 import { pitchTrack } from '../src/ton.js';
 import { createVoice, stretch, writeWav } from '../src/stimme.js';
@@ -50,18 +50,21 @@ const post = async (path, body, headers = {}) => {
 let heardNow = { text: '我鹤禅', chars: '我鹤禅', starts: [0.5, 0.8, 1.1], samples: new Float32Array(32000) };
 let heardTones = [];
 
-test('300 HSK-1-Wörter, alle kommen in Übungssätzen vor, kein Satz nutzt fremde Wörter', () => {
+test('300 HSK-1-Wörter, jedes in mindestens drei Übungssätzen, kein Satz nutzt fremde Wörter', () => {
   const words = new Set(listWords(db, 1).map((w) => w.hanzi));
   assert.equal(words.size, 300);
-  const used = new Set();
+  const used = new Map();
+  const seen = new Set();
   for (const s of parseSentences(readFileSync(new URL('../data/saetze-hsk1.txt', import.meta.url), 'utf8'))) {
     assert.ok(s.german.length > 0, s.hanzi);
-    for (const t of s.tokens.filter(isWord)) {
+    assert.ok(!seen.has(s.hanzi), `${s.hanzi} steht doppelt`);
+    seen.add(s.hanzi);
+    for (const t of new Set(s.tokens.filter(isWord))) {
       assert.ok(words.has(t), `${t} in ${s.hanzi}`);
-      used.add(t);
+      used.set(t, (used.get(t) ?? 0) + 1);
     }
   }
-  assert.deepEqual([...words].filter((w) => !used.has(w)), []);
+  assert.deepEqual([...words].filter((w) => !(used.get(w) >= 3)), []);
 });
 
 test('Vergleich ohne KI', () => {
@@ -182,6 +185,37 @@ test('Gemischt: erst lesen, später sagen, dann im Wechsel', () => {
   assert.ok(later.every((d, i) => i === 0 || d !== later[i - 1]));
 });
 
+test('Falsche Wörter kommen nach drei Aufgaben als Karte, danach in einem anderen Satz', () => {
+  const own = openDb(':memory:');
+  const first = byHanzi(own, '我喝茶。');
+  const attempt = (s, verdict, wrongWords, now = T0) => recordAttempt(own, 1, s, { direction: 'zh-de', answer: '', verdict, wrongWords, judgedBy: 'selbst', now });
+  const card = () => nextTask(own, 1, { direction: 'zh-de', now: T0 }).card;
+  attempt(first, 'richtig');
+  attempt(first, 'fast', ['茶']);
+  assert.equal(word(own, '喝').status, 'bekannt');
+  for (const h of ['你好！', '再见！', '对不起！']) {
+    assert.equal(card(), null);
+    attempt(byHanzi(own, h), 'richtig');
+  }
+  assert.deepEqual([card().hanzi, card().direction], ['茶', 'zh-de']);
+  assert.equal(nextTask(own, 1, { direction: 'de-zh', now: T0 }).card, null);
+  const before = word(own, '茶');
+  assert.ok(recordCard(own, 1, before.id, 'zh-de', false, T0));
+  assert.equal(card(), null, 'keine zwei Karten hintereinander');
+  for (const h of ['你好！', '再见！', '对不起！']) attempt(byHanzi(own, h), 'richtig');
+  assert.equal(card().hanzi, '茶');
+  assert.ok(recordCard(own, 1, before.id, 'zh-de', true, T0));
+  attempt(byHanzi(own, '你好！'), 'richtig');
+  assert.equal(card(), null);
+  assert.deepEqual(word(own, '茶'), before, 'die Karte ändert den Lernstand nicht');
+  assert.equal(recordCard(own, 1, before.id, 'de-zh', true), false);
+  const later = new Date(T0.getTime() + 15 * 60_000);
+  own.exec("UPDATE user_words SET due_at = '2099' WHERE box > 1");
+  for (const w of listWords(own, 1)) if (w.status === 'neu') setWordStatus(own, 1, w.id, 'bekannt', { now: T0 });
+  const again = nextTask(own, 1, { direction: 'zh-de', now: later }).sentence;
+  assert.ok(again.hanzi.includes('茶') && again.id !== first.id, again.hanzi);
+});
+
 test('Bewertung ändern stellt den alten Lernstand her', () => {
   const own = openDb(':memory:');
   const s = byHanzi(own, '我喝茶。');
@@ -259,6 +293,15 @@ test('Im Kopf übersetzt: Aufdecken zählt nicht, erst das eigene Urteil', async
   await post('answer', { sentenceId: s.id, direction: 'zh-de', answer: '', selfVerdict: 'richtig' });
   assert.equal(stats(db, 1).today, before.today + 1);
   assert.equal(listWords(db, 1).find((w) => w.hanzi === '贵').correct, 1);
+});
+
+test('Selbst markierte Wörter: nur diese gelten als falsch', async () => {
+  const s = byHanzi(db, '书在桌子上。');
+  const { data } = await post('answer', { sentenceId: s.id, direction: 'de-zh', answer: '', selfVerdict: 'falsch', wrongWords: ['桌子'] });
+  assert.equal(data.verdict, 'fast');
+  assert.deepEqual(['书', '桌子'].map((h) => word(db, h).say), ['bekannt', 'lernen']);
+  assert.equal((await post('card', { wordId: word(db, '桌子').id, direction: 'de-zh', known: true })).status, 200);
+  assert.equal((await post('card', { wordId: 99999, direction: 'de-zh', known: true })).status, 404);
 });
 
 const judgement = JSON.stringify({ urteil: 'fast', rueckmeldung: 'Es ist Tee.', korrektur: 'Ich trinke Tee.', falsche_woerter: ['茶', '水'] });
