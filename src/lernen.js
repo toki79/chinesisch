@@ -8,6 +8,7 @@ const PAUSE = 5; // ein Satz kommt möglichst erst nach so vielen anderen wieder
 const PAUSE_ENDET = 60 * 60_000; // ... außer die letzte Übung ist über eine Stunde her
 const ABSTAENDE = [0, 1, 3, 7, 16, 35, 90]; // Tage bis zur nächsten Wiederholung, je Stufe
 const BEKANNT_AB = 3; // ab dieser Stufe gilt ein Wort als bekannt
+const SERIE = 3; // so oft hintereinander gewusst, gilt ein Wort auch vor Ablauf der Abstände als bekannt
 const KURZ = 10 * 60_000; // unsichere Wörter kommen nach zehn Minuten wieder
 const KARTE_NACH = 3; // so viele Aufgaben nach dem Fehler kommt das Wort als Karte
 const WENIG_UNSICHER = 3;
@@ -68,13 +69,27 @@ function pendingCards(db, userId) {
   return rows.map(({ skill, ...word }) => ({ ...word, direction: RICHTUNGEN.find((d) => FERTIGKEITEN[d] === skill) }));
 }
 
-// Die Karte frischt nur auf. Ob das Wort sitzt, zeigt erst der nächste Satz, also bleibt der Lernstand gleich.
+// Wie oft hintereinander wurde das Wort zuletzt gewusst, in Sätzen und auf Karten?
+const STREAK = (uw) => `(SELECT count(*) FROM reviews r WHERE r.user_id = ${uw}.user_id AND r.word_id = ${uw}.word_id
+  AND r.skill = ${uw}.skill AND r.id > ifnull((SELECT max(id) FROM reviews x WHERE x.user_id = r.user_id
+  AND x.word_id = r.word_id AND x.skill = r.skill AND x.grade <> 'gut'), 0))`;
+
+// Eine Karte frischt nur auf: Die Abstände bestimmen die Sätze. Für „dreimal hintereinander“ zählt sie mit.
 export function recordCard(db, userId, wordId, direction, known, now = new Date()) {
   const skill = FERTIGKEITEN[direction];
-  if (!db.prepare('SELECT 1 FROM user_words WHERE user_id = ? AND word_id = ? AND skill = ?').get(userId, wordId, skill)) return false;
-  db.prepare('INSERT INTO reviews (user_id, word_id, skill, grade, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(userId, wordId, skill, known ? 'gut' : 'fehler', now.toISOString());
-  return true;
+  const old = db.prepare(`SELECT *, ${STREAK('uw')} AS streak FROM user_words uw WHERE user_id = ? AND word_id = ? AND skill = ?`)
+    .get(userId, wordId, skill);
+  if (!old) return false;
+  return transaction(db, () => {
+    db.prepare('INSERT INTO reviews (user_id, word_id, skill, grade, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(userId, wordId, skill, known ? 'gut' : 'fehler', now.toISOString());
+    if (known) {
+      const { box, due } = afterStreak({ box: old.box, due: old.due_at }, old.streak + 1, now);
+      db.prepare('UPDATE user_words SET status = ?, box = ?, due_at = ? WHERE user_id = ? AND word_id = ? AND skill = ?')
+        .run(statusFor(box), box, due, userId, wordId, skill);
+    }
+    return true;
+  });
 }
 
 // Reihenfolge: fällige Wörter, dann neue. Sitzen zu viele Wörter noch nicht, kommen erst diese dran.
@@ -171,9 +186,18 @@ function gradeWord(word, known, { verdict, wrong, help }) {
   if (wrong.has(word.hanzi) && verdict !== 'richtig') return 'fehler';
   if (help.has(word.hanzi)) return verdict === 'falsch' ? 'fehler' : 'unsicher';
   if (verdict === 'richtig') return 'gut';
-  if (wrong.size > 0) return verdict === 'fast' ? 'gut' : 'unsicher';
+  // „Fast“ ohne falsches Wort: Der Fehler lag woanders, etwa in der Grammatik.
+  if (verdict === 'fast') return 'gut';
+  if (wrong.size > 0) return 'unsicher';
   // Ohne genaue Angabe: bei „falsch“ liegt es eher an den Wörtern, die noch nicht sitzen.
-  return verdict === 'falsch' && help.size === 0 && !known ? 'fehler' : 'unsicher';
+  return help.size === 0 && !known ? 'fehler' : 'unsicher';
+}
+
+// Zur Sicherheit fragt die App nach der Serie schon nach drei statt sieben Tagen wieder.
+function afterStreak({ box, due }, streak, now) {
+  if (box >= BEKANNT_AB || streak < SERIE) return { box, due };
+  const check = dueAfter(BEKANNT_AB - 1, now);
+  return { box: BEKANNT_AB, due: due > check ? due : check };
 }
 
 function schedule(old, grade, now) {
@@ -200,6 +224,7 @@ function writeAttempt(db, userId, sentence, {
   const words = new Map(sentence.tokens.filter((t) => t.id).map((t) => [t.id, t]));
   const skill = FERTIGKEITEN[direction];
   const find = db.prepare('SELECT * FROM user_words WHERE user_id = ? AND word_id = ? AND skill = ?');
+  const streak = db.prepare(`SELECT ${STREAK('uw')} AS n FROM user_words uw WHERE user_id = ? AND word_id = ? AND skill = ?`);
   const save = db.prepare(`INSERT INTO user_words
       (user_id, word_id, skill, status, correct, wrong, box, due_at, introduced_at, last_seen)
     VALUES (:user, :word, :skill, :status, :ok, :bad, :box, :due, :now, :now)
@@ -213,7 +238,8 @@ function writeAttempt(db, userId, sentence, {
     before.push({ id: word.id, old: old ?? null });
     const grade = gradeWord(word, old?.status === 'bekannt', context);
     grades.push([word.id, grade]);
-    const { box, due } = schedule(old, grade, now);
+    const row = (grade === 'gut' ? streak.get(userId, word.id, skill)?.n ?? 0 : -1) + 1;
+    const { box, due } = afterStreak(schedule(old, grade, now), row, now);
     save.run({
       user: userId, word: word.id, skill, status: statusFor(box), box, due, now: now.toISOString(),
       ok: grade === 'gut' ? 1 : 0, bad: grade === 'fehler' ? 1 : 0,
@@ -251,9 +277,13 @@ export function overrideAttempt(db, userId, attemptId, verdict, now = new Date()
   });
 }
 
+// Wie oft muss man es noch hintereinander wissen, bis es als bekannt gilt? NULL, wenn es nicht gelernt wird.
+const MISSING = (uw) => `CASE WHEN ${uw}.status = 'lernen' THEN max(1, ${SERIE} - ${STREAK(uw)}) END`;
+
 export function listWords(db, userId) {
   return db.prepare(`SELECT w.id, w.hanzi, w.pinyin, w.german, w.level, ifnull(uw.status, 'neu') AS status, ifnull(sagen.status, 'neu') AS say,
-      ifnull(uw.correct, 0) AS correct, ifnull(uw.wrong, 0) AS wrong, uw.due_at AS due, sagen.due_at AS sayDue
+      ifnull(uw.correct, 0) AS correct, ifnull(uw.wrong, 0) AS wrong, uw.due_at AS due, sagen.due_at AS sayDue,
+      ${MISSING('uw')} AS missing, ${MISSING('sagen')} AS sayMissing
     FROM words w LEFT JOIN user_words uw ON uw.word_id = w.id AND uw.user_id = :user AND uw.skill = 'lesen'
     LEFT JOIN user_words sagen ON sagen.word_id = w.id AND sagen.user_id = :user AND sagen.skill = 'sagen'
     ORDER BY w.id`).all({ user: userId });

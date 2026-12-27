@@ -22,7 +22,7 @@ npm start
 - Pinyin bleibt verdeckt, bis du die Lösung siehst oder auf ein Wort tippst
 - 300 Wörter und 423 Übungssätze für HSK 1, jedes Wort in mindestens drei Sätzen
 - Tippen oder im Kopf übersetzen, dann die Lösung aufdecken und „Gewusst“ oder „Nicht gewusst“ wählen
-- Auf Anhieb gewusste Wörter gelten gleich als bekannt. Andere kommen nach 1, 3, 7, 16, 35 und 90 Tagen wieder, falsche nach zehn Minuten
+- Auf Anhieb gewusste Wörter gelten gleich als bekannt. Andere sind bekannt, wenn du sie dreimal hintereinander weißt, ohne nachzuschlagen. Wiederholt wird nach 1, 3, 7, 16, 35 und 90 Tagen, falsche Wörter kommen nach zehn Minuten wieder
 - Fehlten in einem Satz nur einzelne Wörter, tippst du sie nach dem Aufdecken an. Dann kommen nur diese wieder: nach ein paar Aufgaben als einzelne Karte, später in einem anderen Satz
 - Wer Pinyin oder Bedeutung eines Wortes nachschlägt, bekommt es ebenfalls bald wieder
 - Neue Wörter kommen in deinem Tempo: immer weiter, solange du die Wörter kannst. Sind zehn noch unsicher, übt die App erst diese

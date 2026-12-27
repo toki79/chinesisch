@@ -126,6 +126,10 @@ const MIGRATIONS = [
    ALTER TABLE reviews_neu RENAME TO reviews;
    CREATE INDEX reviews_attempt ON reviews (attempt_id);
    CREATE INDEX reviews_word ON reviews (user_id, word_id, skill)`,
+  // 7: Dreimal hintereinander gewusst gilt jetzt als bekannt, auch rückwirkend
+  `UPDATE user_words SET status = 'bekannt', box = 3 WHERE box < 3 AND 3 = (SELECT count(*) FROM (
+     SELECT grade FROM reviews r WHERE r.user_id = user_words.user_id AND r.word_id = user_words.word_id
+       AND r.skill = user_words.skill ORDER BY id DESC LIMIT 3) WHERE grade = 'gut')`,
 ];
 
 function migrate(db) {

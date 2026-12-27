@@ -93,14 +93,13 @@ test('Wiederholung: Abstände wachsen, Fehler werfen zurück, Benutzer bleiben g
   assert.equal(word(own, '茶').due, day(1, 0).toISOString());
   attempt(day(1), 'richtig');
   assert.equal(word(own, '茶').due, day(4, 0).toISOString());
-  assert.equal(word(own, '茶').status, 'lernen');
+  assert.equal(word(own, '茶').status, 'bekannt'); // dreimal hintereinander gewusst
   attempt(day(4), 'richtig');
-  assert.equal(word(own, '茶').due, day(11, 0).toISOString());
-  assert.equal(word(own, '茶').status, 'bekannt');
-  attempt(day(11), 'fast', ['茶']);
+  assert.equal(word(own, '茶').due, day(20, 0).toISOString());
+  attempt(day(20), 'fast', ['茶']);
   assert.equal(word(own, '茶').status, 'lernen');
-  assert.equal(word(own, '茶').due, new Date(day(11).getTime() + 600_000).toISOString());
-  assert.equal(word(own, '喝').due, day(27, 0).toISOString());
+  assert.equal(word(own, '茶').due, new Date(day(20).getTime() + 600_000).toISOString());
+  assert.equal(word(own, '喝').due, day(55, 0).toISOString());
   assert.equal(word(own, '茶', 2).status, 'neu');
   assert.equal(stats(own, 2).learning, 0);
 });
@@ -151,6 +150,26 @@ test('Morgens kommen fällige Wörter vor neuen', () => {
   playDay(own, T0, (s) => !isNew(s), 30);
   assert.ok(stats(own, 1, day(1)).due > 0);
   assert.ok(!isNew(nextSentence(own, 1, { direction: 'zh-de', now: day(1) })));
+});
+
+test('Dreimal hintereinander gewusst gilt als bekannt, auch am selben Tag und mit Karten', () => {
+  const own = openDb(':memory:');
+  const at = (min) => new Date(T0.getTime() + min * 60_000);
+  const attempt = (min, verdict, more) => recordAttempt(own, 1, byHanzi(own, '我喝茶。'), { direction: 'zh-de', answer: '', verdict, judgedBy: 'ki', now: at(min), ...more });
+  const state = () => [word(own, '茶').status, word(own, '茶').missing];
+  attempt(0, 'falsch', { wrongWords: ['茶'] });
+  assert.deepEqual(state(), ['lernen', 3]);
+  attempt(20, 'richtig');
+  attempt(40, 'fast'); // kleiner Fehler, aber kein Wort falsch
+  assert.deepEqual(state(), ['lernen', 1]);
+  attempt(60, 'richtig', { helpWords: ['茶'] }); // nachgeschlagen: von vorn
+  assert.deepEqual(state(), ['lernen', 3]);
+  attempt(80, 'richtig');
+  recordCard(own, 1, word(own, '茶').id, 'zh-de', true, at(85));
+  assert.deepEqual(state(), ['lernen', 1]);
+  attempt(90, 'richtig');
+  assert.deepEqual(state(), ['bekannt', null]);
+  assert.equal(word(own, '茶').due, day(3, 0).toISOString());
 });
 
 test('Lesen und Sagen haben getrennte Lernstände', () => {
@@ -207,7 +226,7 @@ test('Falsche Wörter kommen nach drei Aufgaben als Karte, danach in einem ander
   assert.ok(recordCard(own, 1, before.id, 'zh-de', true, T0));
   attempt(byHanzi(own, '你好！'), 'richtig');
   assert.equal(card(), null);
-  assert.deepEqual(word(own, '茶'), before, 'die Karte ändert den Lernstand nicht');
+  assert.deepEqual({ ...word(own, '茶'), missing: 0 }, { ...before, missing: 0 }, 'eine Karte ändert den Lernstand nicht');
   assert.equal(recordCard(own, 1, before.id, 'de-zh', true), false);
   const later = new Date(T0.getTime() + 15 * 60_000);
   own.exec("UPDATE user_words SET due_at = '2099' WHERE box > 1");
