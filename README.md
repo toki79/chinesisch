@@ -26,6 +26,7 @@ npm start
 - Auf Anhieb gewusste Wörter gelten gleich als bekannt. Andere sind bekannt, wenn du sie dreimal hintereinander weißt, ohne nachzuschlagen. Wiederholt wird nach 1, 3, 7, 16, 35 und 90 Tagen, falsche Wörter kommen nach zehn Minuten wieder
 - Fehlten in einem Satz nur einzelne Wörter, tippst du sie nach dem Aufdecken an. Dann kommen nur diese wieder: nach ein paar Aufgaben als einzelne Karte, später in einem anderen Satz
 - Wer Pinyin oder Bedeutung eines Wortes nachschlägt, bekommt es ebenfalls bald wieder
+- Verwechselte Zeichen wie 买 und 卖: Nach dem Aufdecken wählst du, womit du ein Wort verwechselt hast. Die App zeigt beide mit einer Merkhilfe und fragt das Paar danach gezielt ab, auch als Lücke in einem Satz
 - Neue Wörter kommen in deinem Tempo: immer weiter, solange du die Wörter kannst. Sind zehn noch unsicher, übt die App erst diese
 - Sätze und Wörter anhören, nachsprechen und Antworten einsprechen
 - Mit der KI kleine Gespräche auf Chinesisch führen, mit Pinyin, Übersetzung und Korrektur
@@ -74,8 +75,8 @@ Die App ist nur vom eigenen Rechner aus erreichbar. Der Lernstand ist schon nach
 
 ## Entwicklung
 
-`npm test` startet die Tests. Wörter stehen in `data/hsk1.tsv`, Sätze in `data/saetze-hsk1.txt`. Änderungen daran übernimmt die App beim nächsten Start.
+`npm test` startet die Tests. Wörter stehen in `data/hsk1.tsv`, Sätze in `data/saetze-hsk1.txt`, ähnliche Zeichen mit Merkhilfe in `data/paare.tsv`. Änderungen daran übernimmt die App beim nächsten Start.
 
 ## Quellen
 
-Die HSK-1-Wortliste stammt aus [hsk-syllabus-vocabulary-parser](https://github.com/Punpuf/hsk-syllabus-vocabulary-parser) (MIT) und wurde mit [hsk-3.0-resources](https://github.com/hskboost/hsk-3.0-resources) abgeglichen. Die Aufnahmen in `data/aufnahmen` stammen aus [audio-cmn](https://github.com/hugolpz/audio-cmn): Silben von Chen Wang, Wörter von Yue Tan, beide CC BY-SA. Die eingebaute Spracherkennung nutzt [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). Deutsche Bedeutungen und Übungssätze wurden mit Claude erstellt und nicht von Muttersprachlern geprüft.
+Die HSK-1-Wortliste stammt aus [hsk-syllabus-vocabulary-parser](https://github.com/Punpuf/hsk-syllabus-vocabulary-parser) (MIT) und wurde mit [hsk-3.0-resources](https://github.com/hskboost/hsk-3.0-resources) abgeglichen. Die Aufnahmen in `data/aufnahmen` stammen aus [audio-cmn](https://github.com/hugolpz/audio-cmn): Silben von Chen Wang, Wörter von Yue Tan, beide CC BY-SA. Die eingebaute Spracherkennung nutzt [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). Deutsche Bedeutungen, Merkhilfen und Übungssätze wurden mit Claude erstellt und nicht von Muttersprachlern geprüft.

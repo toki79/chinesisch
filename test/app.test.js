@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { isWord, openDb, parseSentences } from '../src/db.js';
+import { addPair, answerPair, candidates, listPairs, removePair } from '../src/paare.js';
 import { nextTone, recording, recordTone, toneStats, withTone } from '../src/toene.js';
 import { parseJson } from '../src/ki.js';
 import { addAiSentences, checkLocally, listWords, nextSentence, nextTask, overrideAttempt, recordAttempt, recordCard, sentenceWithWords, setWordStatus, stats } from '../src/lernen.js';
@@ -215,6 +216,42 @@ test('Gemischt: erst lesen, später sagen, dann im Wechsel', () => {
   own.exec('UPDATE users SET hear = 0');
   assert.ok(!mixed({}).includes('hoeren'));
   assert.equal(nextSentence(own, 1, { now, direction: 'hoeren' }).direction, 'hoeren');
+});
+
+test('Verwechselte Paare: einzeln, dann im Lückensatz, mit wachsendem Abstand', () => {
+  const own = openDb(':memory:');
+  const [buy, sell] = [word(own, '买').id, word(own, '卖').id];
+  assert.equal(addPair(own, 1, buy, buy), null);
+  const pair = addPair(own, 1, sell, buy, T0);
+  assert.match(pair.hint, /十/);
+  const task = (now = T0) => nextTask(own, 1, { direction: 'zh-de', now }).pair;
+  const work = (n, now = T0) => {
+    for (let i = 0; i < n; i += 1) recordAttempt(own, 1, byHanzi(own, '你好！'), { direction: 'zh-de', answer: '', verdict: 'richtig', judgedBy: 'selbst', now });
+  };
+  assert.equal(task(), undefined, 'nicht sofort');
+  work(4);
+  assert.equal(nextTask(own, 1, { direction: 'de-zh', now: T0 }).pair, undefined);
+  assert.equal(task().cloze, null);
+  answerPair(own, 1, [buy, sell], true, T0);
+  assert.equal(task(), undefined);
+  work(4);
+  const { cloze, answer } = task();
+  const target = answer === buy ? '买' : '卖';
+  assert.ok(cloze.tokens.some((t) => t.gap && t.hanzi === target));
+  assert.ok(cloze.german && !cloze.tokens.some((t) => t.hanzi === (answer === buy ? '卖' : '买')));
+  answerPair(own, 1, [buy, sell], true, T0);
+  work(4);
+  assert.equal(task(), undefined, 'erst morgen wieder');
+  const tomorrow = new Date(T0.getTime() + 24 * 60 * 60_000);
+  assert.ok(task(tomorrow));
+  answerPair(own, 1, [buy, sell], false, tomorrow);
+  work(4, tomorrow);
+  assert.ok(task(tomorrow).cloze, 'nach einem Fehler gleich wieder');
+  assert.equal(listPairs(own, 1).own.length, 1);
+  assert.ok(removePair(own, 1, buy, sell));
+  assert.ok(candidates(own, '她').words.some((w) => w.hanzi === '他'));
+  const twice = listPairs(own, 1).suggestions.map((p) => p.words.map((w) => w.hanzi).sort().join());
+  assert.equal(new Set(twice).size, twice.length);
 });
 
 test('Hören zählt getrennt und geht auch mit Wörtern, die noch nie gelesen wurden', () => {

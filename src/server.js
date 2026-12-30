@@ -8,11 +8,12 @@ import * as ki from './ki.js';
 import * as lernen from './lernen.js';
 import * as sprechen from './sprechen.js';
 import { createVoice } from './stimme.js';
+import { addPair, answerPair, candidates, listPairs, removePair } from './paare.js';
 import { nextTone, recordedWords, recording, recordTone, toneStats } from './toene.js';
 import { createToneModel } from './tonmodell.js';
 
 const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
-const DATEIEN = new Set(['/index.html', '/app.js', '/sprache.js', '/aufnahme.js', '/gespraech.js', '/toene.js', '/style.css', '/icon.svg']);
+const DATEIEN = new Set(['/index.html', '/app.js', '/sprache.js', '/aufnahme.js', '/gespraech.js', '/toene.js', '/paare.js', '/style.css', '/icon.svg']);
 const LOKAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 class Eingabefehler extends Error {
@@ -214,6 +215,29 @@ export function createApp(db, recognition, voice, toneModel) {
       return { attemptId: changed.id, stats: lernen.stats(db, user) };
     },
     'GET /api/words': (user) => ({ words: lernen.listWords(db, user) }),
+    'GET /api/pairs': (user) => listPairs(db, user),
+    'GET /api/pair-candidates': (_user, _req, url) => {
+      const found = candidates(db, url.searchParams.get('word') ?? '');
+      pruefe(found, 'Dieses Wort gibt es nicht.', 404);
+      return found;
+    },
+    'POST /api/pair-add': async (user, req) => {
+      const { words } = await readJson(req);
+      const pair = Array.isArray(words) && words.length === 2 ? addPair(db, user, ...words) : null;
+      pruefe(pair, 'Dieses Paar geht nicht.');
+      return { pair };
+    },
+    'POST /api/pair-remove': async (user, req) => {
+      const { words } = await readJson(req);
+      pruefe(Array.isArray(words) && words.length === 2 && removePair(db, user, ...words), 'Dieses Paar gibt es nicht.', 404);
+      return {};
+    },
+    'POST /api/pair-answer': async (user, req) => {
+      const { words, right } = await readJson(req);
+      pruefe(Array.isArray(words) && words.length === 2 && typeof right === 'boolean', 'Ungültige Antwort.');
+      pruefe(answerPair(db, user, words, right), 'Dieses Paar gibt es nicht.', 404);
+      return { stats: lernen.stats(db, user) };
+    },
     'POST /api/word-status': async (user, req) => {
       const { id, status, skill = 'lesen' } = await readJson(req);
       pruefe(Object.values(lernen.FERTIGKEITEN).includes(skill), 'Unbekannte Fertigkeit.');

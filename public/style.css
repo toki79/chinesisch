@@ -116,3 +116,12 @@ form p { margin: 0; }
   .tones { grid-template-columns: repeat(2, 1fr); }
   .switch button { padding: .5rem .3rem; font-size: .95rem; }
 }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; max-width: 26rem; margin-top: 1rem; }
+.pair button { display: grid; justify-items: center; align-content: start; gap: .15rem; padding: .7rem .5rem; }
+.pair .zh { font-size: 3.4rem; line-height: 1.2; }
+.gapword { border-bottom: 2px solid var(--muted); }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.confusion { margin-top: .9rem; }
+#pairs-box { margin: 1rem 0; }
+#pairs .actions, #pairs details { margin-top: .75rem; }

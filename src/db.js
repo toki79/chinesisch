@@ -141,6 +141,21 @@ const MIGRATIONS = [
      created_at TEXT NOT NULL
    );
    CREATE INDEX tone_answers_user ON tone_answers (user_id, id)`,
+  // 9: Verwechselte Wörter als Paare. Häufige Paare gleich für alle, die beide Wörter schon lesen.
+  `CREATE TABLE pairs (
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     word_a INTEGER NOT NULL REFERENCES words(id),
+     word_b INTEGER NOT NULL REFERENCES words(id),
+     level INTEGER NOT NULL DEFAULT 0,
+     due_at TEXT NOT NULL,
+     after_review INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (user_id, word_a, word_b)
+   );
+   INSERT INTO pairs (user_id, word_a, word_b, due_at)
+     SELECT x.user_id, min(a.id, b.id), max(a.id, b.id), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     FROM words a JOIN words b ON a.hanzi || b.hanzi IN ('买卖', '坐做', '在再', '他她')
+     JOIN user_words x ON x.word_id = a.id AND x.skill = 'lesen'
+     JOIN user_words y ON y.word_id = b.id AND y.skill = 'lesen' AND y.user_id = x.user_id`,
 ];
 
 function migrate(db) {

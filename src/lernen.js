@@ -1,4 +1,5 @@
 import { isWord, transaction } from './db.js';
+import { lookalikes, nextPair } from './paare.js';
 import { containsHanzi, normalizeChinese, normalizeGerman, normalizePinyin } from './text.js';
 
 // Lesen, Sagen und Hören sind verschiedene Fertigkeiten, jedes Wort hat für jede einen eigenen Stand.
@@ -49,7 +50,8 @@ const hearsInMix = (db, userId) => db.prepare('SELECT hear FROM users WHERE id =
 const directionsFor = (db, userId, { direction = 'mix', mute = false }) => (direction !== 'mix' ? [direction]
   : RICHTUNGEN.filter((d) => d !== 'hoeren' || (!mute && hearsInMix(db, userId))));
 
-// Die nächste Aufgabe: ein Satz oder ein einzelnes Wort, das gerade gefehlt hat. Zwei Karten
+// Die nächste Aufgabe: ein Satz, ein einzelnes Wort, das gerade gefehlt hat, oder beim Lesen ein
+// Paar verwechselter Wörter. Zwei Karten
 // hintereinander gibt es nur, wenn sonst nichts zu üben ist.
 export function nextTask(db, userId, options = {}) {
   const directions = directionsFor(db, userId, options);
@@ -57,8 +59,13 @@ export function nextTask(db, userId, options = {}) {
   const last = db.prepare('SELECT attempt_id FROM reviews WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId);
   const ripe = cards.find((c) => c.since >= KARTE_NACH);
   if (ripe && last.attempt_id !== null) return { card: ripe, sentence: null };
+  const reads = directions.includes('zh-de');
+  const pair = reads ? nextPair(db, userId, options) : null;
+  if (pair) return { pair, card: null, sentence: null };
   const sentence = nextSentence(db, userId, { ...options, free: false });
   const card = sentence ? null : ripe ?? cards[0] ?? null;
+  const left = reads && !sentence && !card ? nextPair(db, userId, { ...options, force: true }) : null;
+  if (left) return { pair: left, card: null, sentence: null };
   return { card, sentence: sentence ?? (card || !options.free ? null : nextSentence(db, userId, options)) };
 }
 
@@ -145,6 +152,8 @@ export function nextSentence(db, userId, { direction = 'mix', mute = false, free
       waiting: words.filter((w) => mine.get(w)?.box === 0 && mine.get(w).due_at > nowIso).length,
       seen: counts.get(`${dir} ${id}`) ?? 0,
       // Gerade gelesene Sätze wären nur nachgesprochen oder wiedererkannt.
+      // Ähnliche Zeichen nicht zusammen einführen, das verwirrt eher.
+      clash: words.some((w) => !mine.has(w) && lookalikes(w).some((o) => mine.get(o)?.box === 0 || (words.includes(o) && !mine.has(o)))),
       ready: !mix || dir === 'zh-de' || (!lastHour.has(id) && words.every((w) => canStart(dir, w))),
     }));
     const rested = all.filter((s) => !recent.has(s.id));
@@ -152,7 +161,7 @@ export function nextSentence(db, userId, { direction = 'mix', mute = false, free
     // Wer fast alles kann, bekommt zwei neue Wörter auf einmal, sonst eines.
     const target = shaky < WENIG_UNSICHER ? 2 : 1;
     // Eben erst Verfehltes soll ruhen: zuerst die Karte, dann ein anderer Satz.
-    const introduce = (s) => Math.abs(s.unknown - target) * 10 + (s.waiting - s.due) * 5;
+    const introduce = (s) => Math.abs(s.unknown - target) * 10 + (s.waiting - s.due) * 5 + (s.clash ? 15 : 0);
     const known = all.filter((s) => s.unknown === 0);
     return [
       () => pick(rested.filter((s) => s.due > 0 && s.unknown === 0), review),

@@ -1,6 +1,7 @@
 import { EINGEBAUT, canSpeak, currentVoice, mayAutoplay, setRecorded, quiet, installRecognition, localRecognition, micButton, onVoices, prepare, setBuiltin, speak, voices } from './sprache.js';
 import { initChat, showChat } from './gespraech.js';
 import { showToneTask } from './toene.js';
+import { confusionPicker, pairList, showPairTask } from './paare.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,6 +35,7 @@ let mode = store.get('mode', 'mix'); // gewählt: gemischt, eine feste Richtung 
 let direction = 'zh-de'; // Richtung des aktuellen Satzes
 let current = null; // Satz
 let card = null; // oder ein einzelnes Wort
+let pair = null; // oder ein Paar verwechselter Wörter
 let answered = false; // gewertet
 let spoken = false; // Antwort kommt unverändert aus der Spracherkennung
 let spokenTones = null; // dazu das Ergebnis der Tonprüfung
@@ -255,7 +257,9 @@ function renderCard() {
       return b;
     };
     actions.replaceChildren(rate('Gewusst', true), rate('Nicht gewusst', false));
-    box.replaceChildren(kind, el('p', { className: 'german', textContent: card.german }), sentenceView(word), actions);
+    const confusion = card.direction === 'zh-de' ? confusionPicker({ el, api }) : null;
+    confusion?.show([card.hanzi]);
+    box.replaceChildren(kind, el('p', { className: 'german', textContent: card.german }), sentenceView(word), confusion?.node ?? '', actions);
     actions.firstChild.focus();
   });
 }
@@ -267,6 +271,8 @@ function renderTask() {
   if (mode === 'toene') return;
   if (card) {
     renderCard();
+  } else if (pair) {
+    showPairTask({ box: $('task'), el, api, task: pair, next, showStats, showError });
   } else if (!current) {
     const more = el('button', { type: 'button', textContent: 'Trotzdem weiterüben' });
     more.addEventListener('click', () => { free = true; next(); });
@@ -304,6 +310,7 @@ async function next() {
   if (mode === 'toene') {
     current = null;
     card = null;
+    pair = null;
     $('answer-form').hidden = true;
     $('result').hidden = true;
     renderTask();
@@ -314,6 +321,7 @@ async function next() {
     const data = await api(`next?direction=${mode}${canSpeak() ? '' : '&mute=1'}${free ? '&free=1' : ''}`);
     current = data.sentence;
     card = data.card;
+    pair = data.pair ?? null;
     direction = (current ?? card)?.direction ?? direction;
     showStats(data.stats);
   } catch (error) {
@@ -331,7 +339,7 @@ async function next() {
   $('answer-form').querySelector('.actions').hidden = false;
   renderTask();
   if (card) $('task').querySelector('.primary').focus();
-  else $('answer').focus();
+  else if (!pair) $('answer').focus();
 }
 
 const URTEIL = { richtig: 'Richtig!', fast: 'Fast richtig', falsch: 'Noch nicht richtig', offen: 'Vergleiche selbst' };
@@ -361,6 +369,7 @@ function showResult(result) {
   box.className = `card result ${result.verdict}`;
   const actions = el('div', { className: 'actions' });
   onMissed = null;
+  const confusion = self && direction === 'zh-de' ? confusionPicker({ el, api }) : null;
   if (self) {
     const [good, bad] = [['richtig', labels[0]], ['falsch', labels[1]]].map(([verdict, label]) => {
       const b = el('button', { type: 'button', textContent: label });
@@ -371,6 +380,7 @@ function showResult(result) {
     onMissed = () => {
       good.hidden = missed.size > 0;
       bad.textContent = missed.size ? `Gefehlt: ${[...missed].join('、')}` : labels[1];
+      confusion?.show([...missed]);
     };
   } else {
     const b = el('button', { type: 'button', className: 'primary', textContent: 'Weiter' });
@@ -391,6 +401,7 @@ function showResult(result) {
       ? el('p', { className: 'muted', textContent: `Auch richtig: ${result.solutions.slice(1, 4).join(' / ')}` }) : null,
     result.sentence.fromAi ? el('p', { className: 'muted', textContent: 'Diesen Satz hat die KI geschrieben.' }) : null,
     self ? el('p', { className: 'muted', textContent: 'Fehlten nur einzelne Wörter? Tippe sie im Satz an, dann übst du nur diese.' }) : null,
+    confusion?.node,
     actions,
   ].filter(Boolean));
   box.hidden = false;
@@ -727,6 +738,7 @@ async function route() {
       showChat(settings);
     } else if (name === 'woerter') {
       words = (await api('words')).words;
+      await pairList({ el, api, box: $('pairs') });
       renderWords();
     } else if (name === 'ueben' && !current) {
       await next();
