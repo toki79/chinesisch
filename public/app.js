@@ -189,7 +189,7 @@ function sentenceView(sentence, { veiled = false, onLook } = {}) {
       }
       row.querySelector('.active')?.classList.remove('active');
       button.classList.add('active');
-      hint.textContent = `${t.hanzi} (${t.pinyin}): ${t.german ?? 'nicht im HSK-1-Wortschatz'}`;
+      hint.textContent = `${t.hanzi} (${t.pinyin}): ${t.german ?? 'nicht in deinem Wortschatz'}`;
     });
     row.append(button);
   }
@@ -493,7 +493,7 @@ const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerC
 function renderWords() {
   const query = plain($('search').value.trim());
   const [skill, status] = $('filter').value.split(' ');
-  const found = words.filter((w) => (!status || w[skill] === status)
+  const found = words.filter((w) => (!status || String(w[skill]) === status)
     && (!query || [w.hanzi, w.pinyin, w.german].some((s) => plain(s).includes(query))));
   $('word-count').textContent = found.length === 1 ? '1 Wort' : `${found.length} Wörter`;
   $('words').replaceChildren(...found.map((w) => {
@@ -694,18 +694,27 @@ $('speech-form').addEventListener('submit', async (event) => {
   }
 });
 
-$('hear').addEventListener('change', async () => {
+async function saveLearning() {
   try {
-    const data = await api('learning-settings', { hear: $('hear').checked });
+    const data = await api('learning-settings', { hear: $('hear').checked, level: $('hsk2').checked ? 2 : 1 });
     settings = data.settings;
     showStats(data.stats);
     message('learning-message', 'Gespeichert.');
-    if (mode === 'mix') current = null; // beim nächsten Üben neu auswählen
+    current = null; // beim nächsten Üben neu auswählen
+    free = false;
   } catch (error) {
-    $('hear').checked = settings.hear;
     message('learning-message', error.message, true);
   }
-});
+  renderLearning();
+}
+function renderLearning() {
+  $('hear').checked = settings.hear;
+  $('hsk2').checked = settings.level > 1;
+  $('words-title').textContent = settings.level > 1 ? 'Wortschatz HSK 1 und 2' : 'Wortschatz HSK 1';
+  $('level-filter').hidden = settings.level === 1;
+  if (settings.level === 1 && $('filter').value.startsWith('level')) $('filter').value = '';
+}
+for (const id of ['hear', 'hsk2']) $(id).addEventListener('change', saveLearning);
 
 $('invent').addEventListener('click', async () => {
   $('invent').disabled = true;
@@ -754,7 +763,7 @@ try {
   settings = state.settings;
   showStats(state.stats);
   setRecorded(state.recorded);
-  $('hear').checked = settings.hear;
+  renderLearning();
   renderSettings();
   renderSpeech();
 } catch (error) {

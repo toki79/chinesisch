@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SATZZEICHEN } from './text.js';
 
+export const STUFEN = [1, 2]; // HSK-Stufen mit Wörtern und Sätzen in data/
 const datei = (name) => fileURLToPath(new URL(`../data/${name}`, import.meta.url));
 
 // Inhalte (words, sentences) nutzen alle gemeinsam.
@@ -156,6 +157,8 @@ const MIGRATIONS = [
      FROM words a JOIN words b ON a.hanzi || b.hanzi IN ('买卖', '坐做', '在再', '他她')
      JOIN user_words x ON x.word_id = a.id AND x.skill = 'lesen'
      JOIN user_words y ON y.word_id = b.id AND y.skill = 'lesen' AND y.user_id = x.user_id`,
+  // 10: HSK 2 zuschaltbar
+  'ALTER TABLE users ADD COLUMN level INTEGER NOT NULL DEFAULT 1',
 ];
 
 function migrate(db) {
@@ -194,10 +197,12 @@ export function transaction(db, fn) {
 }
 
 function loadWords(db) {
-  const insert = db.prepare(`INSERT INTO words (hanzi, pinyin, german, level) VALUES (?, ?, ?, 1)
-    ON CONFLICT (hanzi) DO UPDATE SET pinyin = excluded.pinyin, german = excluded.german`);
-  const lines = readFileSync(datei('hsk1.tsv'), 'utf8').trim().split('\n').slice(1);
-  for (const line of lines) insert.run(...line.split('\t'));
+  const insert = db.prepare(`INSERT INTO words (hanzi, pinyin, german, level) VALUES (?, ?, ?, ?)
+    ON CONFLICT (hanzi) DO UPDATE SET pinyin = excluded.pinyin, german = excluded.german, level = excluded.level`);
+  for (const level of STUFEN) {
+    const lines = readFileSync(datei(`hsk${level}.tsv`), 'utf8').trim().split('\n').slice(1);
+    for (const line of lines) insert.run(...line.split('\t'), level);
+  }
 }
 
 export function parseSentences(text) {
@@ -218,7 +223,7 @@ function loadSentences(db) {
   const find = db.prepare('SELECT id FROM sentences WHERE hanzi = ? AND user_id IS NULL');
   const insert = db.prepare('INSERT INTO sentences (tokens, german, alternatives, hanzi) VALUES (?, ?, ?, ?)');
   const update = db.prepare('UPDATE sentences SET tokens = ?, german = ?, alternatives = ? WHERE id = ?');
-  for (const s of parseSentences(readFileSync(datei('saetze-hsk1.txt'), 'utf8'))) {
+  for (const s of STUFEN.flatMap((level) => parseSentences(readFileSync(datei(`saetze-hsk${level}.txt`), 'utf8')))) {
     const values = [JSON.stringify(s.tokens), JSON.stringify(s.german), JSON.stringify(s.alternatives)];
     const row = find.get(s.hanzi);
     if (row) update.run(...values, row.id);

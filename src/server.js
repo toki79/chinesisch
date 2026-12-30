@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { openDb } from './db.js';
+import { STUFEN, openDb } from './db.js';
 import { createRecognition } from './erkennung.js';
 import * as ki from './ki.js';
 import * as lernen from './lernen.js';
@@ -70,6 +70,7 @@ function publicSettings(db, userId) {
     })),
     speech: { mode: db.prepare('SELECT speech FROM users WHERE id = ?').get(userId).speech, ...hide(speechRow(db, userId)) },
     hear: db.prepare('SELECT hear FROM users WHERE id = ?').get(userId).hear === 1,
+    level: lernen.levelOf(db, userId),
     topics: Object.entries(sprechen.THEMEN).map(([id, { label }]) => ({ id, label })),
   };
 }
@@ -216,8 +217,8 @@ export function createApp(db, recognition, voice, toneModel) {
     },
     'GET /api/words': (user) => ({ words: lernen.listWords(db, user) }),
     'GET /api/pairs': (user) => listPairs(db, user),
-    'GET /api/pair-candidates': (_user, _req, url) => {
-      const found = candidates(db, url.searchParams.get('word') ?? '');
+    'GET /api/pair-candidates': (user, _req, url) => {
+      const found = candidates(db, user, url.searchParams.get('word') ?? '');
       pruefe(found, 'Dieses Wort gibt es nicht.', 404);
       return found;
     },
@@ -251,9 +252,9 @@ export function createApp(db, recognition, voice, toneModel) {
       return publicSettings(db, user);
     },
     'POST /api/learning-settings': async (user, req) => {
-      const { hear } = await readJson(req);
-      pruefe(typeof hear === 'boolean', 'Unbekannte Einstellung.');
-      db.prepare('UPDATE users SET hear = ? WHERE id = ?').run(hear ? 1 : 0, user);
+      const { hear, level } = await readJson(req);
+      pruefe(typeof hear === 'boolean' && STUFEN.includes(level), 'Unbekannte Einstellung.');
+      db.prepare('UPDATE users SET hear = ?, level = ? WHERE id = ?').run(hear ? 1 : 0, level, user);
       return { settings: publicSettings(db, user), stats: lernen.stats(db, user) };
     },
     'GET /api/recording': (_user, _req, url) => {

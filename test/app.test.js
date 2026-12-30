@@ -52,12 +52,20 @@ const post = async (path, body, headers = {}) => {
 let heardNow = { text: '我鹤禅', chars: '我鹤禅', starts: [0.5, 0.8, 1.1], samples: new Float32Array(32000) };
 let heardTones = [];
 
-test('300 HSK-1-Wörter, jedes in mindestens drei Übungssätzen, kein Satz nutzt fremde Wörter', () => {
-  const words = new Set(listWords(db, 1).map((w) => w.hanzi));
-  assert.equal(words.size, 300);
+test('HSK 1 und 2: jedes Wort in mindestens drei Übungssätzen, kein Satz nutzt fremde Wörter', () => {
+  checkContent(1, 300);
+  checkContent(2, 497);
+});
+
+function checkContent(level, count) {
+  const own = openDb(':memory:');
+  own.exec(`UPDATE users SET level = ${level}`);
+  const words = new Set(listWords(own, 1).map((w) => w.hanzi));
+  assert.equal(words.size, count);
   const used = new Map();
   const seen = new Set();
-  for (const s of parseSentences(readFileSync(new URL('../data/saetze-hsk1.txt', import.meta.url), 'utf8'))) {
+  const files = Array.from({ length: level }, (_, i) => readFileSync(new URL(`../data/saetze-hsk${i + 1}.txt`, import.meta.url), 'utf8'));
+  for (const s of files.flatMap(parseSentences)) {
     assert.ok(s.german.length > 0, s.hanzi);
     assert.ok(!seen.has(s.hanzi), `${s.hanzi} steht doppelt`);
     seen.add(s.hanzi);
@@ -67,6 +75,31 @@ test('300 HSK-1-Wörter, jedes in mindestens drei Übungssätzen, kein Satz nutz
     }
   }
   assert.deepEqual([...words].filter((w) => !(used.get(w) >= 3)), []);
+}
+
+test('HSK 2 zuschalten: erst der Rest von HSK 1, beim Abschalten ruhen die Wörter', () => {
+  const own = openDb(':memory:');
+  const all = own.prepare('SELECT * FROM words').all();
+  const isTwo = (s) => s.tokens.some((t) => all.find((w) => w.id === t.id)?.level === 2);
+  for (const w of all.filter((x) => x.level === 1 && x.hanzi !== '狗')) setWordStatus(own, 1, w.id, 'bekannt', { now: T0 });
+  const next = () => nextSentence(own, 1, { direction: 'zh-de', now: T0 });
+  assert.equal(stats(own, 1, T0).total, 300);
+  own.exec('UPDATE users SET level = 2');
+  assert.equal(stats(own, 1, T0).total, 497);
+  const first = next();
+  assert.ok(first.hanzi.includes('狗') && !isTwo(first), first.hanzi);
+  recordAttempt(own, 1, first, { direction: 'zh-de', answer: '', verdict: 'richtig', judgedBy: 'selbst', now: T0 });
+  const second = next();
+  assert.ok(isTwo(second), second.hanzi);
+  recordAttempt(own, 1, second, { direction: 'zh-de', answer: '', verdict: 'falsch', judgedBy: 'selbst', now: T0 });
+  const before = own.prepare('SELECT count(*) AS n FROM user_words').get().n;
+  const later = new Date(T0.getTime() + 60 * 60_000);
+  assert.ok(stats(own, 1, later).due > 0);
+  own.exec('UPDATE users SET level = 1');
+  assert.equal(stats(own, 1, later).due, 0);
+  assert.equal(nextTask(own, 1, { direction: 'zh-de', now: later }).card, null);
+  assert.equal(next(), null);
+  assert.equal(own.prepare('SELECT count(*) AS n FROM user_words').get().n, before);
 });
 
 test('Vergleich ohne KI', () => {
@@ -249,7 +282,7 @@ test('Verwechselte Paare: einzeln, dann im Lückensatz, mit wachsendem Abstand',
   assert.ok(task(tomorrow).cloze, 'nach einem Fehler gleich wieder');
   assert.equal(listPairs(own, 1).own.length, 1);
   assert.ok(removePair(own, 1, buy, sell));
-  assert.ok(candidates(own, '她').words.some((w) => w.hanzi === '他'));
+  assert.ok(candidates(own, 1, '她').words.some((w) => w.hanzi === '他'));
   const twice = listPairs(own, 1).suggestions.map((p) => p.words.map((w) => w.hanzi).sort().join());
   assert.equal(new Set(twice).size, twice.length);
 });

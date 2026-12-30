@@ -21,7 +21,8 @@ npm start
 - Jedes Wort hat einen eigenen Lernstand für Lesen, Sagen und Hören. Zum Sagen kommt es beim gemischten Üben erst, wenn du es lesen kannst, zum Hören, wenn es beim Lesen schon einmal vorkam
 - Töne unterscheiden: eine Silbe hören, den Ton antippen, danach alle vier vergleichen. Verwechselte Töne kommen öfter
 - Pinyin bleibt verdeckt, bis du die Lösung siehst oder auf ein Wort tippst
-- 300 Wörter und 423 Übungssätze für HSK 1, jedes Wort in mindestens drei Sätzen
+- 300 Wörter und 423 Übungssätze für HSK 1, dazu auf Wunsch 197 Wörter und 545 Sätze für HSK 2. Jedes Wort steht in mindestens drei Sätzen
+- HSK 2 schaltest du in den Einstellungen ein. Zuerst kommen die restlichen neuen Wörter aus HSK 1. Nach dem Abschalten ruhen die HSK-2-Wörter, ihr Lernstand bleibt erhalten
 - Tippen oder im Kopf übersetzen, dann die Lösung aufdecken und „Gewusst“ oder „Nicht gewusst“ wählen
 - Auf Anhieb gewusste Wörter gelten gleich als bekannt. Andere sind bekannt, wenn du sie dreimal hintereinander weißt, ohne nachzuschlagen. Wiederholt wird nach 1, 3, 7, 16, 35 und 90 Tagen, falsche Wörter kommen nach zehn Minuten wieder
 - Fehlten in einem Satz nur einzelne Wörter, tippst du sie nach dem Aufdecken an. Dann kommen nur diese wieder: nach ein paar Aufgaben als einzelne Karte, später in einem anderen Satz
@@ -75,8 +76,8 @@ Die App ist nur vom eigenen Rechner aus erreichbar. Der Lernstand ist schon nach
 
 ## Entwicklung
 
-`npm test` startet die Tests. Wörter stehen in `data/hsk1.tsv`, Sätze in `data/saetze-hsk1.txt`, ähnliche Zeichen mit Merkhilfe in `data/paare.tsv`. Änderungen daran übernimmt die App beim nächsten Start.
+`npm test` startet die Tests. Wörter stehen in `data/hsk1.tsv` und `data/hsk2.tsv`, Sätze in `data/saetze-hsk1.txt` und `data/saetze-hsk2.txt`, ähnliche Zeichen mit Merkhilfe in `data/paare.tsv`. Änderungen daran übernimmt die App beim nächsten Start.
 
 ## Quellen
 
-Die HSK-1-Wortliste stammt aus [hsk-syllabus-vocabulary-parser](https://github.com/Punpuf/hsk-syllabus-vocabulary-parser) (MIT) und wurde mit [hsk-3.0-resources](https://github.com/hskboost/hsk-3.0-resources) abgeglichen. Die Aufnahmen in `data/aufnahmen` stammen aus [audio-cmn](https://github.com/hugolpz/audio-cmn): Silben von Chen Wang, Wörter von Yue Tan, beide CC BY-SA. Die eingebaute Spracherkennung nutzt [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). Deutsche Bedeutungen, Merkhilfen und Übungssätze wurden mit Claude erstellt und nicht von Muttersprachlern geprüft.
+Die HSK-1-Wortliste stammt aus [hsk-syllabus-vocabulary-parser](https://github.com/Punpuf/hsk-syllabus-vocabulary-parser) (MIT) und wurde mit [hsk-3.0-resources](https://github.com/hskboost/hsk-3.0-resources) abgeglichen, die HSK-2-Liste stammt von dort. Die Aufnahmen in `data/aufnahmen` stammen aus [audio-cmn](https://github.com/hugolpz/audio-cmn): Silben von Chen Wang, Wörter von Yue Tan, beide CC BY-SA. Die eingebaute Spracherkennung nutzt [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). Deutsche Bedeutungen, Merkhilfen und Übungssätze wurden mit Claude erstellt und nicht von Muttersprachlern geprüft.

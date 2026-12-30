@@ -44,6 +44,9 @@ export function sentenceWithWords(db, userId, id) {
   };
 }
 
+// Bis zu welcher HSK-Stufe wird gelernt? Wörter darüber ruhen, ihr Stand bleibt erhalten.
+export const levelOf = (db, userId) => db.prepare('SELECT level FROM users WHERE id = ?').get(userId)?.level ?? 1;
+
 const hearsInMix = (db, userId) => db.prepare('SELECT hear FROM users WHERE id = ?').get(userId)?.hear !== 0;
 
 // Welche Richtungen gehören zur gewählten Übung? Ohne Stimme (mute) fällt Hören beim Mischen weg.
@@ -78,7 +81,8 @@ function pendingCards(db, userId) {
     FROM user_words uw
     JOIN reviews r ON r.id = (SELECT max(id) FROM reviews WHERE user_id = uw.user_id AND word_id = uw.word_id AND skill = uw.skill)
     JOIN words w ON w.id = uw.word_id
-    WHERE uw.user_id = ? AND (r.grade = 'fehler' OR r.grade = 'unsicher' AND uw.box = 0) ORDER BY r.id`).all(userId);
+    WHERE uw.user_id = ? AND w.level <= ? AND (r.grade = 'fehler' OR r.grade = 'unsicher' AND uw.box = 0) ORDER BY r.id`)
+    .all(userId, levelOf(db, userId));
   return rows.map(({ skill, ...word }) => ({ ...word, direction: RICHTUNGEN.find((d) => FERTIGKEITEN[d] === skill) }));
 }
 
@@ -111,9 +115,11 @@ export function recordCard(db, userId, wordId, direction, known, now = new Date(
 // die beim Lesen schon einmal vorkamen.
 export function nextSentence(db, userId, { direction = 'mix', mute = false, free = false, now = new Date(), random = Math.random } = {}) {
   const mix = direction === 'mix';
+  const level = levelOf(db, userId);
+  const levels = new Map(db.prepare('SELECT hanzi, level FROM words WHERE level <= ?').all(level).map((w) => [w.hanzi, w.level]));
   const states = Object.fromEntries(Object.values(FERTIGKEITEN).map((skill) => [skill, new Map()]));
   for (const row of db.prepare(`SELECT w.hanzi, uw.skill, uw.status, uw.due_at, uw.box FROM user_words uw
-    JOIN words w ON w.id = uw.word_id WHERE uw.user_id = ?`).all(userId)) states[row.skill].set(row.hanzi, row);
+    JOIN words w ON w.id = uw.word_id WHERE uw.user_id = ? AND w.level <= ?`).all(userId, level)) states[row.skill].set(row.hanzi, row);
   const nowIso = now.toISOString();
   const since = db.prepare('SELECT sentence_id, direction FROM attempts WHERE user_id = ? AND created_at > ? ORDER BY id DESC')
     .all(userId, sqlTime(new Date(now.getTime() - PAUSE_ENDET)));
@@ -122,7 +128,8 @@ export function nextSentence(db, userId, { direction = 'mix', mute = false, free
   const counts = new Map(db.prepare('SELECT sentence_id, direction, count(*) AS n FROM attempts WHERE user_id = ? GROUP BY 1, 2')
     .all(userId).map((r) => [`${r.direction} ${r.sentence_id}`, r.n]));
   const sentences = db.prepare('SELECT id, tokens FROM sentences WHERE user_id IS NULL OR user_id = ?').all(userId)
-    .map((s) => ({ id: s.id, words: [...new Set(JSON.parse(s.tokens).filter(isWord))] }));
+    .map((s) => ({ id: s.id, words: [...new Set(JSON.parse(s.tokens).filter(isWord))] }))
+    .filter((s) => s.words.every((w) => levels.has(w)));
 
   const pick = (list, score) => {
     let best = null;
@@ -154,6 +161,8 @@ export function nextSentence(db, userId, { direction = 'mix', mute = false, free
       // Gerade gelesene Sätze wären nur nachgesprochen oder wiedererkannt.
       // Ähnliche Zeichen nicht zusammen einführen, das verwirrt eher.
       clash: words.some((w) => !mine.has(w) && lookalikes(w).some((o) => mine.get(o)?.box === 0 || (words.includes(o) && !mine.has(o)))),
+      // Neue Wörter der höheren Stufe erst, wenn die darunter alle angefangen sind
+      later: Math.max(0, ...words.filter((w) => !mine.has(w)).map((w) => levels.get(w) - 1)),
       ready: !mix || dir === 'zh-de' || (!lastHour.has(id) && words.every((w) => canStart(dir, w))),
     }));
     const rested = all.filter((s) => !recent.has(s.id));
@@ -161,7 +170,7 @@ export function nextSentence(db, userId, { direction = 'mix', mute = false, free
     // Wer fast alles kann, bekommt zwei neue Wörter auf einmal, sonst eines.
     const target = shaky < WENIG_UNSICHER ? 2 : 1;
     // Eben erst Verfehltes soll ruhen: zuerst die Karte, dann ein anderer Satz.
-    const introduce = (s) => Math.abs(s.unknown - target) * 10 + (s.waiting - s.due) * 5 + (s.clash ? 15 : 0);
+    const introduce = (s) => Math.abs(s.unknown - target) * 10 + (s.waiting - s.due) * 5 + (s.clash ? 15 : 0) + s.later * 1000;
     const known = all.filter((s) => s.unknown === 0);
     return [
       () => pick(rested.filter((s) => s.due > 0 && s.unknown === 0), review),
@@ -310,7 +319,7 @@ export function listWords(db, userId) {
     FROM words w LEFT JOIN user_words uw ON uw.word_id = w.id AND uw.user_id = :user AND uw.skill = 'lesen'
     LEFT JOIN user_words sagen ON sagen.word_id = w.id AND sagen.user_id = :user AND sagen.skill = 'sagen'
     LEFT JOIN user_words hoeren ON hoeren.word_id = w.id AND hoeren.user_id = :user AND hoeren.skill = 'hoeren'
-    ORDER BY w.id`).all({ user: userId });
+    WHERE w.level <= :level ORDER BY w.level, w.id`).all({ user: userId, level: levelOf(db, userId) });
 }
 
 export function setWordStatus(db, userId, wordId, status, { skill = 'lesen', now = new Date() } = {}) {
@@ -331,16 +340,17 @@ export function stats(db, userId, now = new Date()) {
   const count = (sql, ...args) => db.prepare(sql).get(userId, ...args).n;
   // Ist Hören beim Mischen aus, zählen seine Wiederholungen nicht als fällig.
   const active = hearsInMix(db, userId) ? '' : " AND skill <> 'hoeren'";
-  const words = 'SELECT count(*) AS n FROM user_words WHERE user_id = ?';
+  const inLevel = ` AND word_id IN (SELECT id FROM words WHERE level <= ${Number(levelOf(db, userId))})`;
+  const words = `SELECT count(*) AS n FROM user_words WHERE user_id = ?${inLevel}`;
   const read = `${words} AND skill = 'lesen'`;
   return {
-    total: db.prepare('SELECT count(*) AS n FROM words').get().n,
+    total: db.prepare('SELECT count(*) AS n FROM words WHERE level <= ?').get(levelOf(db, userId)).n,
     learning: count(`${read} AND status = 'lernen'`),
     known: count(`${read} AND status = 'bekannt'`),
     canSay: count(`${words} AND skill = 'sagen' AND status = 'bekannt'`),
     canHear: count(`${words} AND skill = 'hoeren' AND status = 'bekannt'`),
     due: count(`${words}${active} AND due_at <= ?`, now.toISOString()),
-    nextDue: db.prepare(`SELECT min(due_at) AS at FROM user_words WHERE user_id = ?${active} AND due_at > ?`).get(userId, now.toISOString()).at,
+    nextDue: db.prepare(`SELECT min(due_at) AS at FROM user_words WHERE user_id = ?${inLevel}${active} AND due_at > ?`).get(userId, now.toISOString()).at,
     newToday: count(`${read} AND introduced_at >= ?`, startOfDay(now).toISOString()),
     today: count("SELECT count(*) AS n FROM attempts WHERE user_id = ? AND date(created_at, 'localtime') = date('now', 'localtime')"),
   };
@@ -361,7 +371,7 @@ function splitWords(text, isKnown) {
 }
 
 export function addAiSentences(db, userId, items) {
-  const exists = db.prepare('SELECT 1 FROM words WHERE hanzi = ?');
+  const vocabulary = new Set(listWords(db, userId).map((w) => w.hanzi));
   const duplicate = db.prepare('SELECT 1 FROM sentences WHERE hanzi = ? AND (user_id IS NULL OR user_id = ?)');
   const insert = db.prepare('INSERT INTO sentences (tokens, hanzi, german, user_id) VALUES (?, ?, ?, ?)');
   let added = 0;
@@ -369,7 +379,7 @@ export function addAiSentences(db, userId, items) {
     for (const item of items) {
       if (!item?.woerter || typeof item.deutsch !== 'string' || !item.deutsch.trim()) continue;
       // Kleine Modelle trennen Wörter oft anders als die Liste, etwa „不是“ statt „不“ und „是“.
-      const isKnown = (w) => !!exists.get(w);
+      const isKnown = (w) => vocabulary.has(w);
       const tokens = [item.woerter].flat().flatMap((t) => {
         const text = String(t).replace(/\s+/g, '');
         return isKnown(text) ? [text] : splitWords(text, isKnown) ?? [text];
@@ -377,7 +387,7 @@ export function addAiSentences(db, userId, items) {
       const words = tokens.filter(isWord);
       const hanzi = tokens.join('');
       // Modelle halten sich nicht immer an die Vorgabe: Sätze mit fremden Wörtern verwerfen.
-      if (words.length < 2 || !words.every((w) => exists.get(w)) || duplicate.get(hanzi, userId)) continue;
+      if (words.length < 2 || !words.every(isKnown) || duplicate.get(hanzi, userId)) continue;
       insert.run(JSON.stringify(tokens), hanzi, JSON.stringify([item.deutsch.trim()]), userId);
       added += 1;
     }
