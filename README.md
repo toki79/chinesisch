@@ -17,8 +17,9 @@ npm start
 
 ## Was die App kann
 
-- Sätze lesen (Chinesisch → Deutsch) und sagen (Deutsch → Chinesisch). Beides wechselt sich ab, oder du wählst eine feste Richtung
-- Jedes Wort hat einen eigenen Lernstand für Lesen und Sagen. Zum Sagen kommt es beim gemischten Üben erst, wenn du es lesen kannst
+- Sätze lesen (Chinesisch → Deutsch), sagen (Deutsch → Chinesisch) und hören (ohne Text). Alles wechselt sich ab, oder du wählst eine Übung. Hören lässt sich beim gemischten Üben abschalten
+- Jedes Wort hat einen eigenen Lernstand für Lesen, Sagen und Hören. Zum Sagen kommt es beim gemischten Üben erst, wenn du es lesen kannst, zum Hören, wenn es beim Lesen schon einmal vorkam
+- Töne unterscheiden: eine Silbe hören, den Ton antippen, danach alle vier vergleichen. Verwechselte Töne kommen öfter
 - Pinyin bleibt verdeckt, bis du die Lösung siehst oder auf ein Wort tippst
 - 300 Wörter und 423 Übungssätze für HSK 1, jedes Wort in mindestens drei Sätzen
 - Tippen oder im Kopf übersetzen, dann die Lösung aufdecken und „Gewusst“ oder „Nicht gewusst“ wählen
@@ -48,7 +49,7 @@ Ollama kann auch auf einem anderen Rechner im Heimnetz laufen. Starte es dort mi
 
 ## Hören und Sprechen
 
-Zum Vorlesen lädst du in den Einstellungen am besten die eingebaute Stimme ([Kokoro](https://github.com/hexgrad/kokoro), rund 190 MB in `lokal/modelle`). Sie läuft nur auf deinem Rechner. Ohne sie nutzt die App die chinesischen Stimmen deines Betriebssystems. Für die Spracherkennung gibt es vier Wege:
+Zum Vorlesen lädst du in den Einstellungen am besten die eingebaute Stimme ([Kokoro](https://github.com/hexgrad/kokoro), rund 190 MB in `lokal/modelle`). Sie läuft nur auf deinem Rechner. Ohne sie nutzt die App die chinesischen Stimmen deines Betriebssystems. Einzelne Wörter und die Silben der Tonübung sind echte Aufnahmen, soweit es welche gibt, weil Computerstimmen einzelne Silben oft mit falschem Ton sprechen. Für die Spracherkennung gibt es vier Wege:
 
 - **Eingebaut** (empfohlen): Das Mandarin-Modell [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) läuft nur auf deinem Rechner. Lade es einmal in den Einstellungen, es braucht rund 240 MB in `lokal/modelle`.
 - **Im Browser**: Chrome oder Safari. In Safari muss in den Systemeinstellungen Siri oder Diktieren eingeschaltet sein. Je nach Browser geht die Aufnahme zur Erkennung ins Internet. Die Einstellungen zeigen, ob die Erkennung auf deinem Rechner läuft.
@@ -77,4 +78,4 @@ Die App ist nur vom eigenen Rechner aus erreichbar. Der Lernstand ist schon nach
 
 ## Quellen
 
-Die HSK-1-Wortliste stammt aus [hsk-syllabus-vocabulary-parser](https://github.com/Punpuf/hsk-syllabus-vocabulary-parser) (MIT) und wurde mit [hsk-3.0-resources](https://github.com/hskboost/hsk-3.0-resources) abgeglichen. Die eingebaute Spracherkennung nutzt [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). Deutsche Bedeutungen und Übungssätze wurden mit Claude erstellt und nicht von Muttersprachlern geprüft.
+Die HSK-1-Wortliste stammt aus [hsk-syllabus-vocabulary-parser](https://github.com/Punpuf/hsk-syllabus-vocabulary-parser) (MIT) und wurde mit [hsk-3.0-resources](https://github.com/hskboost/hsk-3.0-resources) abgeglichen. Die Aufnahmen in `data/aufnahmen` stammen aus [audio-cmn](https://github.com/hugolpz/audio-cmn): Silben von Chen Wang, Wörter von Yue Tan, beide CC BY-SA. Die eingebaute Spracherkennung nutzt [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). Deutsche Bedeutungen und Übungssätze wurden mit Claude erstellt und nicht von Muttersprachlern geprüft.

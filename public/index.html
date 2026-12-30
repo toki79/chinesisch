@@ -21,10 +21,12 @@
   <main>
     <section id="ueben" aria-label="Üben">
       <div class="bar">
-        <div class="switch" role="group" aria-label="Richtung">
+        <div class="switch" role="group" aria-label="Übung">
           <button type="button" data-direction="mix">Gemischt</button>
-          <button type="button" data-direction="zh-de">Chinesisch → Deutsch</button>
-          <button type="button" data-direction="de-zh">Deutsch → Chinesisch</button>
+          <button type="button" data-direction="zh-de" title="Chinesisch → Deutsch">Lesen</button>
+          <button type="button" data-direction="de-zh" title="Deutsch → Chinesisch">Sagen</button>
+          <button type="button" data-direction="hoeren" title="Chinesisch hören → Deutsch">Hören</button>
+          <button type="button" data-direction="toene" title="Töne unterscheiden">Töne</button>
         </div>
       </div>
       <article class="card" id="task" aria-live="polite"></article>
@@ -65,7 +67,7 @@
 
     <section id="woerter" aria-label="Wortschatz" hidden>
       <h1>Wortschatz HSK 1</h1>
-      <p class="muted">Lesen und Sagen zählen getrennt. Weißt du ein neues Wort auf Anhieb, gilt es gleich als bekannt. Sonst gilt es als bekannt, wenn du es dreimal hintereinander weißt, ohne vorher nachzuschlagen. Danach wiederholst du es in immer größeren Abständen. Beim gemischten Üben kommt ein Wort erst dann zum Sagen, wenn du es lesen kannst. Du kannst den Stand auch selbst ändern.</p>
+      <p class="muted">Lesen, Sagen und Hören zählen getrennt. Weißt du ein neues Wort auf Anhieb, gilt es gleich als bekannt. Sonst gilt es als bekannt, wenn du es dreimal hintereinander weißt, ohne vorher nachzuschlagen. Danach wiederholst du es in immer größeren Abständen. Beim gemischten Üben kommt ein Wort erst dann zum Sagen, wenn du es lesen kannst, und zum Hören, wenn es beim Lesen schon einmal vorkam. Du kannst den Stand auch selbst ändern.</p>
       <div class="bar">
         <input type="search" id="search" placeholder="Zeichen, Pinyin oder Deutsch" aria-label="Wörter suchen">
         <select id="filter" aria-label="Nach Stand filtern">
@@ -80,6 +82,11 @@
             <option value="say lernen">Sagen: lerne ich</option>
             <option value="say bekannt">Sagen: bekannt</option>
           </optgroup>
+          <optgroup label="Hören">
+            <option value="hear neu">Hören: neu</option>
+            <option value="hear lernen">Hören: lerne ich</option>
+            <option value="hear bekannt">Hören: bekannt</option>
+          </optgroup>
         </select>
       </div>
       <p id="word-count" class="muted" aria-live="polite"></p>
@@ -87,6 +94,12 @@
     </section>
 
     <section id="einstellungen" aria-label="Einstellungen" hidden>
+      <h1>Lernen</h1>
+      <div class="card">
+        <label class="check"><input type="checkbox" id="hear"> Hörübungen bei „Gemischt“</label>
+        <p class="muted">Praktisch zum Abschalten, wenn du ohne Ton übst. Der Knopf „Hören“ bleibt.</p>
+        <p id="learning-message" role="status"></p>
+      </div>
       <h1>KI-Anbieter</h1>
       <p class="muted">Die KI bewertet Übersetzungen, die von der Musterlösung abweichen, und erfindet neue Sätze. Bei einem Cloud-Anbieter gehen dafür deine Antworten dorthin.</p>
       <form id="settings-form" class="card">

@@ -8,10 +8,11 @@ import * as ki from './ki.js';
 import * as lernen from './lernen.js';
 import * as sprechen from './sprechen.js';
 import { createVoice } from './stimme.js';
+import { nextTone, recordedWords, recording, recordTone, toneStats } from './toene.js';
 import { createToneModel } from './tonmodell.js';
 
 const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
-const DATEIEN = new Set(['/index.html', '/app.js', '/sprache.js', '/aufnahme.js', '/gespraech.js', '/style.css', '/icon.svg']);
+const DATEIEN = new Set(['/index.html', '/app.js', '/sprache.js', '/aufnahme.js', '/gespraech.js', '/toene.js', '/style.css', '/icon.svg']);
 const LOKAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 class Eingabefehler extends Error {
@@ -67,6 +68,7 @@ function publicSettings(db, userId) {
       id, label: info.label, needsKey: !!info.needsKey, hasUrl: 'baseUrl' in info, ...hide(loadSettings(db, userId, id)),
     })),
     speech: { mode: db.prepare('SELECT speech FROM users WHERE id = ?').get(userId).speech, ...hide(speechRow(db, userId)) },
+    hear: db.prepare('SELECT hear FROM users WHERE id = ?').get(userId).hear === 1,
     topics: Object.entries(sprechen.THEMEN).map(([id, { label }]) => ({ id, label })),
   };
 }
@@ -83,7 +85,7 @@ function saveSpeech(db, userId, input) {
   db.prepare('UPDATE users SET speech = ? WHERE id = ?').run(input.mode, userId);
 }
 
-const solution = (sentence, direction) => (direction === 'zh-de' ? sentence.german : [sentence.hanzi, ...sentence.alternatives]);
+const solution = (sentence, direction) => (direction !== 'de-zh' ? sentence.german : [sentence.hanzi, ...sentence.alternatives]);
 
 async function answer(db, userId, input) {
   pruefe(lernen.RICHTUNGEN.includes(input.direction), 'Unbekannte Richtung.');
@@ -187,11 +189,13 @@ export function createApp(db, recognition, voice, toneModel) {
   const currentUser = () => 1;
 
   const routes = {
-    'GET /api/state': (user) => ({ stats: lernen.stats(db, user), settings: publicSettings(db, user) }),
+    'GET /api/state': (user) => ({ stats: lernen.stats(db, user), settings: publicSettings(db, user), recorded: recordedWords() }),
     'GET /api/next': (user, _req, url) => {
       const direction = url.searchParams.get('direction');
       pruefe(direction === 'mix' || lernen.RICHTUNGEN.includes(direction), 'Unbekannte Richtung.');
-      const task = lernen.nextTask(db, user, { direction, free: url.searchParams.get('free') === '1' });
+      const task = lernen.nextTask(db, user, {
+        direction, free: url.searchParams.get('free') === '1', mute: url.searchParams.get('mute') === '1',
+      });
       return { ...task, stats: lernen.stats(db, user) };
     },
     'POST /api/answer': async (user, req) => answer(db, user, await readJson(req)),
@@ -221,6 +225,22 @@ export function createApp(db, recognition, voice, toneModel) {
     'POST /api/settings': async (user, req) => {
       saveSettings(db, user, await readJson(req));
       return publicSettings(db, user);
+    },
+    'POST /api/learning-settings': async (user, req) => {
+      const { hear } = await readJson(req);
+      pruefe(typeof hear === 'boolean', 'Unbekannte Einstellung.');
+      db.prepare('UPDATE users SET hear = ? WHERE id = ?').run(hear ? 1 : 0, user);
+      return { settings: publicSettings(db, user), stats: lernen.stats(db, user) };
+    },
+    'GET /api/recording': (_user, _req, url) => {
+      const file = recording(Object.fromEntries(url.searchParams));
+      pruefe(file, 'Diese Aufnahme gibt es nicht.', 404);
+      return file;
+    },
+    'GET /api/tone-task': (user) => nextTone(db, user),
+    'POST /api/tone-answer': async (user, req) => {
+      pruefe(recordTone(db, user, await readJson(req)), 'Ungültige Antwort.');
+      return { stats: toneStats(db, user) };
     },
     'POST /api/speech-settings': async (user, req) => {
       saveSpeech(db, user, await readJson(req));
@@ -313,7 +333,8 @@ export function createApp(db, recognition, voice, toneModel) {
       if (route) {
         const data = await route(currentUser(req), req, url);
         if (!Buffer.isBuffer(data)) return json(200, data);
-        res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=86400' });
+        const type = url.pathname === '/api/recording' ? 'audio/mpeg' : 'audio/wav';
+        res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
         return res.end(data);
       }
       const path = url.pathname === '/' ? '/index.html' : url.pathname;

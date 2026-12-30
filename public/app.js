@@ -1,5 +1,6 @@
-import { EINGEBAUT, currentVoice, quiet, installRecognition, localRecognition, micButton, onVoices, prepare, setBuiltin, speak, voices } from './sprache.js';
+import { EINGEBAUT, canSpeak, currentVoice, mayAutoplay, setRecorded, quiet, installRecognition, localRecognition, micButton, onVoices, prepare, setBuiltin, speak, voices } from './sprache.js';
 import { initChat, showChat } from './gespraech.js';
+import { showToneTask } from './toene.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -29,7 +30,7 @@ const store = {
   set: (key, value) => localStorage.setItem(key, value),
 };
 
-let mode = store.get('mode', 'mix'); // gewählt: gemischt oder eine feste Richtung
+let mode = store.get('mode', 'mix'); // gewählt: gemischt, eine feste Richtung oder die Tonübung
 let direction = 'zh-de'; // Richtung des aktuellen Satzes
 let current = null; // Satz
 let card = null; // oder ein einzelnes Wort
@@ -46,7 +47,7 @@ let onMissed = null; // aktualisiert die Knöpfe, solange man das eigene Urteil 
 let lastStats = null;
 function showStats(s) {
   lastStats = s;
-  $('stats').textContent = `${s.due} fällig · heute ${s.newToday} neu · ${s.known} lesen, ${s.canSay} sagen (von ${s.total})`;
+  $('stats').textContent = `${s.due} fällig · heute ${s.newToday} neu · ${s.known} lesen, ${s.canSay} sagen, ${s.canHear} hören (von ${s.total})`;
 }
 
 // --- Üben ---
@@ -193,6 +194,27 @@ function sentenceView(sentence, { veiled = false, onLook } = {}) {
   return el('div', {}, row, hint, speechBar(sentence));
 }
 
+// Hören: Der Text bleibt bis zum Aufdecken verborgen.
+function listenBar(text) {
+  prepare(text);
+  const note = el('p', { className: 'hint' });
+  note.setAttribute('role', 'status');
+  const play = (slow) => speak(text, { slow }).catch((error) => note.replaceChildren(el('span', { className: 'error', textContent: error.message })));
+  const buttons = [['Anhören', false], ['Langsam', true]].map(([textContent, slow]) => {
+    const b = el('button', { type: 'button', textContent });
+    b.addEventListener('click', () => play(slow));
+    return b;
+  });
+  if (mayAutoplay()) play(false);
+  if (/[他她它]/.test(text)) note.textContent = '他, 她 und 它 klingen gleich: „er“, „sie“ und „es“ sind hier alle richtig.';
+  return el('div', {}, el('div', { className: 'actions' }, ...buttons), note);
+}
+
+const FRAGEN = {
+  'zh-de': ['Lesen', 'Was heißt das auf Deutsch?'], 'de-zh': ['Sagen', 'Wie heißt das auf Chinesisch?'], hoeren: ['Hören', 'Was heißt das auf Deutsch?'],
+};
+const kindLine = (dir, prefix = '') => el('p', { className: 'muted kind', textContent: `${prefix}${FRAGEN[dir].join(': ')}` });
+
 // Vor dem Aufdecken gilt ein Tippen als Nachschlagen, danach markiert es, was gefehlt hat.
 function tapWord(word, button) {
   if (!solved) {
@@ -205,15 +227,17 @@ function tapWord(word, button) {
 }
 
 function renderCard() {
-  const reading = card.direction === 'zh-de';
   const word = { hanzi: card.hanzi, tokens: [card] };
   const actions = el('div', { className: 'actions' });
   const show = el('button', { type: 'button', className: 'primary', textContent: 'Aufdecken' });
   actions.append(show);
   const box = $('task');
-  const kind = el('p', { className: 'muted kind', textContent: `Einzelnes Wort · ${reading ? 'Lesen: Was heißt das?' : 'Sagen: Wie heißt das auf Chinesisch?'}` });
-  const question = reading ? el('div', { className: 'sentence', lang: 'zh-CN' }, el('span', { textContent: card.hanzi }))
-    : el('p', { className: 'german', textContent: card.german });
+  const kind = kindLine(card.direction, 'Einzelnes Wort · ');
+  const question = {
+    'zh-de': () => el('div', { className: 'sentence', lang: 'zh-CN' }, el('span', { textContent: card.hanzi })),
+    'de-zh': () => el('p', { className: 'german', textContent: card.german }),
+    hoeren: () => listenBar(card.hanzi),
+  }[card.direction]();
   box.replaceChildren(kind, question, actions);
   show.addEventListener('click', () => {
     const rate = (label, known) => {
@@ -237,6 +261,10 @@ function renderCard() {
 }
 
 function renderTask() {
+  for (const b of document.querySelectorAll('[data-direction]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.direction === mode));
+  }
+  if (mode === 'toene') return;
   if (card) {
     renderCard();
   } else if (!current) {
@@ -244,24 +272,23 @@ function renderTask() {
     more.addEventListener('click', () => { free = true; next(); });
     const s = lastStats;
     $('task').replaceChildren(
-      el('p', { className: 'german', textContent: mode === 'mix' ? 'Für jetzt bist du fertig!' : 'In dieser Richtung bist du für jetzt fertig!' }),
+      el('p', { className: 'german', textContent: mode === 'mix' ? 'Für jetzt bist du fertig!' : 'Mit dieser Übung bist du für jetzt fertig!' }),
       el('p', { className: 'muted', textContent: s.nextDue ? `Die nächste Wiederholung kommt: ${wann(s.nextDue)}.` : 'Es ist nichts zu wiederholen.' }),
       s.known + s.learning > 0 ? more : '',
     );
   } else if (direction === 'zh-de') {
-    $('task').replaceChildren(el('p', { className: 'muted kind', textContent: 'Lesen: Was heißt das auf Deutsch?' }),
+    $('task').replaceChildren(kindLine(direction),
       sentenceView(current, { veiled: !solved, onLook: tapWord }));
+  } else if (direction === 'hoeren') {
+    $('task').replaceChildren(kindLine(direction), solved ? sentenceView(current, { onLook: tapWord }) : listenBar(current.hanzi));
   } else {
-    $('task').replaceChildren(el('p', { className: 'muted kind', textContent: 'Sagen: Wie heißt das auf Chinesisch?' }),
+    $('task').replaceChildren(kindLine(direction),
       el('p', { className: 'german', textContent: current.german[0] }));
   }
   $('dictate').hidden = direction !== 'de-zh' || settings.speech.mode === 'diktat';
   $('answer-form').hidden = !current;
-  $('answer-label').textContent = direction === 'zh-de' ? 'Deine deutsche Übersetzung' : 'Deine chinesische Übersetzung (Zeichen oder Pinyin)';
-  $('answer').lang = direction === 'zh-de' ? 'de' : 'zh-CN';
-  for (const b of document.querySelectorAll('[data-direction]')) {
-    b.setAttribute('aria-pressed', String(b.dataset.direction === mode));
-  }
+  $('answer-label').textContent = direction !== 'de-zh' ? 'Deine deutsche Übersetzung' : 'Deine chinesische Übersetzung (Zeichen oder Pinyin)';
+  $('answer').lang = direction !== 'de-zh' ? 'de' : 'zh-CN';
 }
 
 function showError(message) {
@@ -274,8 +301,17 @@ async function next() {
   quiet();
   spoken = false;
   spokenTones = null;
+  if (mode === 'toene') {
+    current = null;
+    card = null;
+    $('answer-form').hidden = true;
+    $('result').hidden = true;
+    renderTask();
+    await showToneTask({ box: $('task'), el, api, toneCurve, TONNAMEN, TONKURVEN }).catch((error) => showError(error.message));
+    return;
+  }
   try {
-    const data = await api(`next?direction=${mode}${free ? '&free=1' : ''}`);
+    const data = await api(`next?direction=${mode}${canSpeak() ? '' : '&mute=1'}${free ? '&free=1' : ''}`);
     current = data.sentence;
     card = data.card;
     direction = (current ?? card)?.direction ?? direction;
@@ -374,6 +410,7 @@ async function submit(extra = {}) {
       return;
     }
     solved = true;
+    if (direction === 'hoeren') renderTask(); // jetzt mit Text
     const veiled = $('task').querySelector('.veiled');
     if (veiled) {
       veiled.classList.remove('veiled');
@@ -470,9 +507,9 @@ function renderWords() {
     return el('li', { title: `Lesen: ${w.correct}-mal richtig, ${w.wrong}-mal falsch` },
       hear,
       el('span', { className: 'py', textContent: w.pinyin }),
-      el('span', { className: 'de' }, w.german, ...[['Lesen', w.missing], ['Sagen', w.sayMissing]].filter(([, n]) => n)
+      el('span', { className: 'de' }, w.german, ...[['Lesen', w.missing], ['Sagen', w.sayMissing], ['Hören', w.hearMissing]].filter(([, n]) => n)
         .map(([label, n]) => el('span', { className: 'line muted', textContent: `${label}: noch ${n}-mal richtig` }))),
-      el('span', { className: 'stand' }, stand('Lesen', 'lesen', w.status, w.due), stand('Sagen', 'sagen', w.say, w.sayDue)));
+      el('span', { className: 'stand' }, stand('Lesen', 'lesen', w.status, w.due), stand('Sagen', 'sagen', w.say, w.sayDue), stand('Hören', 'hoeren', w.hear, w.hearDue)));
   }));
 }
 $('search').addEventListener('input', renderWords);
@@ -646,6 +683,19 @@ $('speech-form').addEventListener('submit', async (event) => {
   }
 });
 
+$('hear').addEventListener('change', async () => {
+  try {
+    const data = await api('learning-settings', { hear: $('hear').checked });
+    settings = data.settings;
+    showStats(data.stats);
+    message('learning-message', 'Gespeichert.');
+    if (mode === 'mix') current = null; // beim nächsten Üben neu auswählen
+  } catch (error) {
+    $('hear').checked = settings.hear;
+    message('learning-message', error.message, true);
+  }
+});
+
 $('invent').addEventListener('click', async () => {
   $('invent').disabled = true;
   message('invent-message', 'Die KI schreibt …');
@@ -691,6 +741,8 @@ try {
   const state = await api('state');
   settings = state.settings;
   showStats(state.stats);
+  setRecorded(state.recorded);
+  $('hear').checked = settings.hear;
   renderSettings();
   renderSpeech();
 } catch (error) {

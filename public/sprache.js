@@ -47,6 +47,7 @@ const speakUrl = (text, slow) => `/api/speak?${new URLSearchParams({ text, slow:
 // Wer schnell weiterklickt, wartet nicht auf alte Sätze: Der Browser hält nur sechs Verbindungen offen.
 let preparing = null;
 export function prepare(text) {
+  if (recorded.has(text)) return;
   if (currentVoice() !== EINGEBAUT) return;
   preparing?.abort();
   preparing = new AbortController();
@@ -71,7 +72,31 @@ async function play(data, mine) {
   playing.start();
 }
 
+// Einzelne Wörter spricht die Computerstimme oft mit falschem Ton. Dafür gibt es echte Aufnahmen.
+let recorded = new Set();
+export const setRecorded = (words) => { recorded = new Set(words); };
+export const canSpeak = () => currentVoice() !== '';
+
+export async function playRecording(query, slow = false) {
+  hush();
+  const audio = new Audio(`/api/recording?${new URLSearchParams(query)}`);
+  audio.playbackRate = slow ? 0.7 : 1; // die Tonhöhe bleibt dabei gleich
+  playing = { stop: () => audio.pause() };
+  const mine = playing;
+  audio.addEventListener('ended', () => { if (playing === mine) playing = null; });
+  try {
+    await audio.play();
+  } catch (error) {
+    if (playing === mine) playing = null;
+    if (error.name !== 'AbortError') throw new Error('Die Aufnahme ließ sich nicht abspielen. Klicke noch einmal auf „Anhören“.');
+  }
+}
+
+// Browser geben Ton erst nach dem ersten Klick frei.
+export const mayAutoplay = () => navigator.userActivation?.hasBeenActive ?? true;
+
 export async function speak(text, { slow = false } = {}) {
+  if (recorded.has(text)) return playRecording({ word: text }, slow);
   hush();
   const uri = currentVoice();
   if (uri === EINGEBAUT) return speakBuiltin(text, slow);

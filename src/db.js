@@ -130,6 +130,17 @@ const MIGRATIONS = [
   `UPDATE user_words SET status = 'bekannt', box = 3 WHERE box < 3 AND 3 = (SELECT count(*) FROM (
      SELECT grade FROM reviews r WHERE r.user_id = user_words.user_id AND r.word_id = user_words.word_id
        AND r.skill = user_words.skill ORDER BY id DESC LIMIT 3) WHERE grade = 'gut')`,
+  // 8: Hören beim gemischten Üben abschaltbar, Antworten der Tonübung
+  `ALTER TABLE users ADD COLUMN hear INTEGER NOT NULL DEFAULT 1;
+   CREATE TABLE tone_answers (
+     id INTEGER PRIMARY KEY,
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     syllable TEXT NOT NULL,
+     tone INTEGER NOT NULL,
+     answer INTEGER NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX tone_answers_user ON tone_answers (user_id, id)`,
 ];
 
 function migrate(db) {

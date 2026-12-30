@@ -1,8 +1,8 @@
 import { isWord, transaction } from './db.js';
 import { containsHanzi, normalizeChinese, normalizeGerman, normalizePinyin } from './text.js';
 
-// Lesen und Sagen sind verschiedene Fertigkeiten, jedes Wort hat für beide einen eigenen Stand.
-export const FERTIGKEITEN = { 'zh-de': 'lesen', 'de-zh': 'sagen' };
+// Lesen, Sagen und Hören sind verschiedene Fertigkeiten, jedes Wort hat für jede einen eigenen Stand.
+export const FERTIGKEITEN = { 'zh-de': 'lesen', 'de-zh': 'sagen', hoeren: 'hoeren' };
 export const RICHTUNGEN = Object.keys(FERTIGKEITEN);
 const PAUSE = 5; // ein Satz kommt möglichst erst nach so vielen anderen wieder ...
 const PAUSE_ENDET = 60 * 60_000; // ... außer die letzte Übung ist über eine Stunde her
@@ -43,11 +43,17 @@ export function sentenceWithWords(db, userId, id) {
   };
 }
 
+const hearsInMix = (db, userId) => db.prepare('SELECT hear FROM users WHERE id = ?').get(userId)?.hear !== 0;
+
+// Welche Richtungen gehören zur gewählten Übung? Ohne Stimme (mute) fällt Hören beim Mischen weg.
+const directionsFor = (db, userId, { direction = 'mix', mute = false }) => (direction !== 'mix' ? [direction]
+  : RICHTUNGEN.filter((d) => d !== 'hoeren' || (!mute && hearsInMix(db, userId))));
+
 // Die nächste Aufgabe: ein Satz oder ein einzelnes Wort, das gerade gefehlt hat. Zwei Karten
 // hintereinander gibt es nur, wenn sonst nichts zu üben ist.
 export function nextTask(db, userId, options = {}) {
-  const { direction = 'mix' } = options;
-  const cards = pendingCards(db, userId).filter((c) => direction === 'mix' || c.direction === direction);
+  const directions = directionsFor(db, userId, options);
+  const cards = pendingCards(db, userId).filter((c) => directions.includes(c.direction));
   const last = db.prepare('SELECT attempt_id FROM reviews WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId);
   const ripe = cards.find((c) => c.since >= KARTE_NACH);
   if (ripe && last.attempt_id !== null) return { card: ripe, sentence: null };
@@ -93,11 +99,12 @@ export function recordCard(db, userId, wordId, direction, known, now = new Date(
 }
 
 // Reihenfolge: fällige Wörter, dann neue. Sitzen zu viele Wörter noch nicht, kommen erst diese dran.
-// Mit free geht es am Ende mit schon bekannten Sätzen weiter. Bei 'mix' wechseln sich die Richtungen ab,
-// und ins Chinesische geht es erst mit Wörtern, die beim Lesen schon sitzen.
-export function nextSentence(db, userId, { direction = 'mix', free = false, now = new Date(), random = Math.random } = {}) {
+// Mit free geht es am Ende mit schon bekannten Sätzen weiter. Bei 'mix' wechseln sich die Richtungen ab.
+// Ins Chinesische geht es dann erst mit Wörtern, die beim Lesen schon sitzen, zum Hören mit solchen,
+// die beim Lesen schon einmal vorkamen.
+export function nextSentence(db, userId, { direction = 'mix', mute = false, free = false, now = new Date(), random = Math.random } = {}) {
   const mix = direction === 'mix';
-  const states = { lesen: new Map(), sagen: new Map() };
+  const states = Object.fromEntries(Object.values(FERTIGKEITEN).map((skill) => [skill, new Map()]));
   for (const row of db.prepare(`SELECT w.hanzi, uw.skill, uw.status, uw.due_at, uw.box FROM user_words uw
     JOIN words w ON w.id = uw.word_id WHERE uw.user_id = ?`).all(userId)) states[row.skill].set(row.hanzi, row);
   const nowIso = now.toISOString();
@@ -122,6 +129,11 @@ export function nextSentence(db, userId, { direction = 'mix', free = false, now 
   const review = (s) => s.unknown * 50 - (s.due + s.shaky) * 10 + s.seen * 3 + (lastHour.has(s.id) ? 15 : 0);
   const familiar = (s) => s.seen * 3;
 
+  const canStart = (dir, word) => {
+    const read = states.lesen.get(word);
+    return dir === 'de-zh' ? read?.status === 'bekannt' : !!read;
+  };
+
   // Die Stufen einer Richtung, die dringendste zuerst
   const stepsFor = (dir) => {
     const mine = states[FERTIGKEITEN[dir]];
@@ -132,8 +144,8 @@ export function nextSentence(db, userId, { direction = 'mix', free = false, now 
       shaky: words.filter((w) => mine.get(w)?.box === 0).length,
       waiting: words.filter((w) => mine.get(w)?.box === 0 && mine.get(w).due_at > nowIso).length,
       seen: counts.get(`${dir} ${id}`) ?? 0,
-      // Gerade gelesene Sätze wären ins Chinesische nur nachgesprochen.
-      ready: !mix || dir === 'zh-de' || (!lastHour.has(id) && words.every((w) => states.lesen.get(w)?.status === 'bekannt')),
+      // Gerade gelesene Sätze wären nur nachgesprochen oder wiedererkannt.
+      ready: !mix || dir === 'zh-de' || (!lastHour.has(id) && words.every((w) => canStart(dir, w))),
     }));
     const rested = all.filter((s) => !recent.has(s.id));
     const shaky = [...mine.values()].filter((w) => w.box === 0).length;
@@ -152,8 +164,9 @@ export function nextSentence(db, userId, { direction = 'mix', free = false, now 
       () => (free ? pick(known, familiar) : null),
     ];
   };
-  const last = db.prepare('SELECT direction FROM attempts WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId)?.direction;
-  const order = !mix ? [direction] : last === 'zh-de' ? ['de-zh', 'zh-de'] : ['zh-de', 'de-zh'];
+  // Dran ist, was am längsten nicht vorkam.
+  const last = new Map(db.prepare('SELECT direction, max(id) AS id FROM attempts WHERE user_id = ? GROUP BY 1').all(userId).map((r) => [r.direction, r.id]));
+  const order = directionsFor(db, userId, { direction, mute }).sort((a, b) => (last.get(a) ?? 0) - (last.get(b) ?? 0));
   const plans = order.map((dir) => ({ dir, steps: stepsFor(dir) }));
   for (let i = 0; i < plans[0].steps.length; i += 1) {
     for (const { dir, steps } of plans) {
@@ -166,7 +179,7 @@ export function nextSentence(db, userId, { direction = 'mix', free = false, now 
 
 // Vergleicht mit den hinterlegten Lösungen. null heißt: nicht eindeutig, KI oder Mensch entscheidet.
 export function checkLocally(sentence, direction, answer) {
-  if (direction === 'zh-de') {
+  if (direction !== 'de-zh') {
     const given = normalizeGerman(answer);
     return sentence.german.some((g) => normalizeGerman(g) === given) ? { verdict: 'richtig', feedback: '' } : null;
   }
@@ -282,10 +295,12 @@ const MISSING = (uw) => `CASE WHEN ${uw}.status = 'lernen' THEN max(1, ${SERIE} 
 
 export function listWords(db, userId) {
   return db.prepare(`SELECT w.id, w.hanzi, w.pinyin, w.german, w.level, ifnull(uw.status, 'neu') AS status, ifnull(sagen.status, 'neu') AS say,
+      ifnull(hoeren.status, 'neu') AS hear, hoeren.due_at AS hearDue, ${MISSING('hoeren')} AS hearMissing,
       ifnull(uw.correct, 0) AS correct, ifnull(uw.wrong, 0) AS wrong, uw.due_at AS due, sagen.due_at AS sayDue,
       ${MISSING('uw')} AS missing, ${MISSING('sagen')} AS sayMissing
     FROM words w LEFT JOIN user_words uw ON uw.word_id = w.id AND uw.user_id = :user AND uw.skill = 'lesen'
     LEFT JOIN user_words sagen ON sagen.word_id = w.id AND sagen.user_id = :user AND sagen.skill = 'sagen'
+    LEFT JOIN user_words hoeren ON hoeren.word_id = w.id AND hoeren.user_id = :user AND hoeren.skill = 'hoeren'
     ORDER BY w.id`).all({ user: userId });
 }
 
@@ -305,6 +320,8 @@ export function setWordStatus(db, userId, wordId, status, { skill = 'lesen', now
 
 export function stats(db, userId, now = new Date()) {
   const count = (sql, ...args) => db.prepare(sql).get(userId, ...args).n;
+  // Ist Hören beim Mischen aus, zählen seine Wiederholungen nicht als fällig.
+  const active = hearsInMix(db, userId) ? '' : " AND skill <> 'hoeren'";
   const words = 'SELECT count(*) AS n FROM user_words WHERE user_id = ?';
   const read = `${words} AND skill = 'lesen'`;
   return {
@@ -312,8 +329,9 @@ export function stats(db, userId, now = new Date()) {
     learning: count(`${read} AND status = 'lernen'`),
     known: count(`${read} AND status = 'bekannt'`),
     canSay: count(`${words} AND skill = 'sagen' AND status = 'bekannt'`),
-    due: count(`${words} AND due_at <= ?`, now.toISOString()),
-    nextDue: db.prepare('SELECT min(due_at) AS at FROM user_words WHERE user_id = ? AND due_at > ?').get(userId, now.toISOString()).at,
+    canHear: count(`${words} AND skill = 'hoeren' AND status = 'bekannt'`),
+    due: count(`${words}${active} AND due_at <= ?`, now.toISOString()),
+    nextDue: db.prepare(`SELECT min(due_at) AS at FROM user_words WHERE user_id = ?${active} AND due_at > ?`).get(userId, now.toISOString()).at,
     newToday: count(`${read} AND introduced_at >= ?`, startOfDay(now).toISOString()),
     today: count("SELECT count(*) AS n FROM attempts WHERE user_id = ? AND date(created_at, 'localtime') = date('now', 'localtime')"),
   };

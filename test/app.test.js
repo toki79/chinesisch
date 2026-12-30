@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { isWord, openDb, parseSentences } from '../src/db.js';
+import { nextTone, recording, recordTone, toneStats, withTone } from '../src/toene.js';
 import { parseJson } from '../src/ki.js';
 import { addAiSentences, checkLocally, listWords, nextSentence, nextTask, overrideAttempt, recordAttempt, recordCard, sentenceWithWords, setWordStatus, stats } from '../src/lernen.js';
 import { createRecognition, readWav } from '../src/erkennung.js';
@@ -200,8 +201,47 @@ test('Gemischt: erst lesen, später sagen, dann im Wechsel', () => {
   const asked = new Set(first.filter((s) => s.direction === 'zh-de').map((s) => s.id));
   assert.ok(first.every((s) => s.direction === 'zh-de' || !asked.has(s.id)), 'gerade Gelesenes kommt nicht sofort zum Sagen');
   const later = play(new Date(T0.getTime() + 2 * 60 * 60_000), 10).map((s) => s.direction);
-  assert.equal(later.filter((d) => d === 'de-zh').length, 5);
-  assert.ok(later.every((d, i) => i === 0 || d !== later[i - 1]));
+  assert.ok(later.every((d, i) => i < 3 || d === later[i - 3]), later.join());
+  assert.equal(new Set(later).size, 3);
+
+  // Ohne Stimme oder abgeschaltet bleibt es bei Lesen und Sagen, der eigene Knopf geht weiter.
+  const now = new Date(T0.getTime() + 5 * 60 * 60_000);
+  const mixed = (options) => Array.from({ length: 6 }, () => {
+    const s = nextSentence(own, 1, { now, ...options });
+    recordAttempt(own, 1, s, { direction: s.direction, answer: '', verdict: 'richtig', judgedBy: 'selbst', now });
+    return s.direction;
+  });
+  assert.ok(!mixed({ mute: true }).includes('hoeren'));
+  own.exec('UPDATE users SET hear = 0');
+  assert.ok(!mixed({}).includes('hoeren'));
+  assert.equal(nextSentence(own, 1, { now, direction: 'hoeren' }).direction, 'hoeren');
+});
+
+test('Hören zählt getrennt und geht auch mit Wörtern, die noch nie gelesen wurden', () => {
+  const own = openDb(':memory:');
+  const s = nextSentence(own, 1, { direction: 'hoeren', now: T0 });
+  for (let i = 0; i < 3; i += 1) recordAttempt(own, 1, s, { direction: 'hoeren', answer: '', verdict: 'richtig', judgedBy: 'selbst', now: T0 });
+  const w = listWords(own, 1).find((x) => x.hanzi === s.tokens.find((t) => t.id).hanzi);
+  assert.deepEqual([w.status, w.say, w.hear], ['neu', 'neu', 'bekannt']);
+  assert.ok(stats(own, 1, T0).canHear > 0);
+  assert.equal(stats(own, 1, T0).known, 0);
+});
+
+test('Töne: Aufnahmen vollständig, verwechselte Töne kommen öfter', () => {
+  const own = openDb(':memory:');
+  assert.deepEqual(['ma', 'jiu', 'gui', 'xiao', 'yue', 'lü'].map((s) => withTone(s, 3)), ['mǎ', 'jiǔ', 'guǐ', 'xiǎo', 'yuě', 'lǚ']);
+  const task = nextTone(own, 1);
+  for (const { tone } of task.options) assert.ok(recording({ syllable: `${task.syllable}${tone}` }).length > 1000);
+  assert.equal(recording({ word: '../LIZENZ' }), null);
+  assert.equal(recordTone(own, 1, { syllable: 'xx', tone: 1, answer: 1 }), false);
+  assert.equal(recordTone(own, 1, { syllable: 'ma', tone: 1, answer: 5 }), false);
+  for (let i = 0; i < 4; i += 1) {
+    recordTone(own, 1, { syllable: 'ma', tone: 2, answer: 3 });
+    for (const tone of [1, 3, 4]) recordTone(own, 1, { syllable: 'ma', tone, answer: tone });
+  }
+  assert.deepEqual(toneStats(own, 1), { count: 16, right: 12, confused: [2, 3] });
+  const tones = Array.from({ length: 100 }, (_, i) => nextTone(own, 1, () => i / 100).tone);
+  assert.ok(tones.filter((t) => t === 2).length > 50);
 });
 
 test('Falsche Wörter kommen nach drei Aufgaben als Karte, danach in einem anderen Satz', () => {
