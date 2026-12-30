@@ -125,3 +125,4 @@ form p { margin: 0; }
 .confusion { margin-top: .9rem; }
 #pairs-box { margin: 1rem 0; }
 #pairs .actions, #pairs details { margin-top: .75rem; }
+.level { display: inline-block; margin-left: .5rem; padding: 0 .4rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--muted); font-size: .8rem; white-space: nowrap; }

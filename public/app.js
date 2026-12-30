@@ -518,7 +518,7 @@ function renderWords() {
     return el('li', { title: `Lesen: ${w.correct}-mal richtig, ${w.wrong}-mal falsch` },
       hear,
       el('span', { className: 'py', textContent: w.pinyin }),
-      el('span', { className: 'de' }, w.german, ...[['Lesen', w.missing], ['Sagen', w.sayMissing], ['Hören', w.hearMissing]].filter(([, n]) => n)
+      el('span', { className: 'de' }, w.german, el('span', { className: 'level', textContent: `HSK ${w.level}` }), ...[['Lesen', w.missing], ['Sagen', w.sayMissing], ['Hören', w.hearMissing]].filter(([, n]) => n)
         .map(([label, n]) => el('span', { className: 'line muted', textContent: `${label}: noch ${n}-mal richtig` }))),
       el('span', { className: 'stand' }, stand('Lesen', 'lesen', w.status, w.due), stand('Sagen', 'sagen', w.say, w.sayDue), stand('Hören', 'hoeren', w.hear, w.hearDue)));
   }));
